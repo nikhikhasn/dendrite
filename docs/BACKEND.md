@@ -14,12 +14,12 @@ The free plan is enough for a small group. It pauses a project after a week with
    - Add your site's address as an authorized JavaScript origin, and the callback URL as an authorized redirect URI.
    - Paste the client ID and client secret into the Google provider in Supabase, and turn it on.
 4. **Allow your site's address.** In Supabase's URL configuration, set the Site URL to your site, and add it to the redirect URLs. Add `http://localhost:8000/**` to test on your computer.
-5. **Add the adapter.** Copy `examples/backend-supabase.js` to `backend.js`, next to `index.html`. Fill in the project URL and the publishable key (`sb_publishable_…`), which you'll find under Settings > API Keys.
-6. **Load it.** In `index.html`, add these two lines right after `config.js`:
+5. **Add the adapter.** Copy `examples/backend-supabase.js` to `js/backend.js`. Fill in the project URL and the publishable key (`sb_publishable_…`), which you'll find under Settings > API Keys.
+6. **Load it.** In `index.html`, add these two lines right after `js/config.js`:
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
-<script src="backend.js"></script>
+<script src="js/backend.js"></script>
 ```
 
 **About the keys:** the project URL and the publishable key are meant to be public, because the database rules decide who can see what. The secret key (`sb_secret_…`), the Google client secret and the database password are not. Never put those in this repository.

@@ -2,7 +2,7 @@
 
 ## Pages
 
-Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `app.js` draws the page that matches, so the server only ever sends one `index.html`.
+Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `js/app.js` draws the page that matches, so the server only ever sends one `index.html`.
 
 - **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been read. It's light at first and gets bolder with each successful review.
 - **Learn**: fundamentals first, then the advanced lessons, as a list or a map. Subtopics are optional and sit in a dropdown under their lesson.
@@ -35,13 +35,13 @@ Reading a post and marking it as learned makes its flashcards due the next day. 
 - **Partly right**: the same gap again.
 - **Wrong**: back to one day.
 
-The gaps are `GAPS` in `app.js`. Extra practice never changes a review date.
+The gaps are `GAPS` in `js/app.js`. Extra practice never changes a review date.
 
 ## Marking
 
 People type an answer or pick from four options. They never just flip a card and read it.
 
-With AI, an answer is marked by meaning. Without it, `marking.js` looks for keywords and is forgiving on purpose. It accepts other word endings, British and American spelling, common synonyms, typos, unfinished words, and numbers written as words.
+With AI, an answer is marked by meaning. Without it, `js/marking.js` looks for keywords and is forgiving on purpose. It accepts other word endings, British and American spelling, common synonyms, typos, unfinished words, and numbers written as words.
 
 If nothing matches, the site doesn't say "wrong". It shows the answer and lets the person say whether they had it. Scenarios list the key ideas and let people tick the ones they put another way.
 
@@ -67,6 +67,6 @@ It's always kept in the browser first, in `localStorage` under `dendrite`, or `d
 
 ## Inside claude.ai
 
-The same files also run as a claude.ai artifact. There, progress is saved in the artifact's own database and AI runs on the visitor's Claude plan, so `config.js` isn't used. The site notices this by itself.
+The same files also run as a claude.ai artifact. There, progress is saved in the artifact's own database and AI runs on the visitor's Claude plan, so `js/config.js` isn't used. The site notices this by itself.
 
 Progress made inside claude.ai doesn't move to a hosted copy by itself. There's no transfer yet.

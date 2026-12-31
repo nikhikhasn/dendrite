@@ -1,5 +1,5 @@
 /* Connects Dendrite to Supabase: Google sign-in, and each person's progress in a table only they can read.
-   How to use it: docs/BACKEND.md. Copy this file to backend.js next to index.html and fill in the two values.
+   How to use it: docs/BACKEND.md. Copy this file to js/backend.js and fill in the two values.
    Both are meant to be public. Never put the secret key (sb_secret_…) in a file the browser loads. */
 {
 const URL_ = "https://YOUR-PROJECT.supabase.co", KEY_ = "sb_publishable_YOUR_KEY";

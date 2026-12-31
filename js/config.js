@@ -2,7 +2,7 @@
    The site works with these empty: progress stays in the browser, and typed answers are marked by keywords. */
 window.DENDRITE = {
   /* Sign-in and saved progress. Leave this as null: a backend file loaded after this one sets it.
-     examples/backend-supabase.js is one, and docs/BACKEND.md explains how to connect it. */
+     examples/backend-supabase.js (copied to js/backend.js) is one, and docs/BACKEND.md explains how to connect it. */
   backend: null,
 
   ai: {

@@ -33,13 +33,20 @@ Run this in the project folder, then open http://localhost:8000. Everyone needs 
 
 ## Files
 
-| File | What it holds |
-| --- | --- |
-| `index.html`, `styles.css` | The page frame and the design |
-| `app.js` | Pages, review schedule, saving, log-in, stats |
-| `config.js` | Settings. Public, so no secrets |
-| `ai.js` | The optional AI, one shape for every provider |
-| `marking.js` | Marking by keywords |
-| `network.js`, `figures.js` | The home page network and the interactive figures |
-| `lessons*.js` | All 130 posts, with their flashcards and scenarios |
-| `examples/` | A Supabase adapter, its database setup, and a server function for AI |
+```
+index.html          the page itself, which loads everything else
+css/styles.css      the design. The colors are at the top
+js/
+  app.js            pages, review schedule, saving, log-in, stats
+  network.js        the home page network and the map
+  figures.js        the interactive figures in the lessons
+  marking.js        marking by keywords
+  ai.js             the optional AI, one shape for every provider
+  config.js         settings. Public, so no secrets
+lessons/            all 130 posts, with their flashcards and scenarios
+  lessons.js        the advanced lessons
+  basics/           the fundamentals and their subtopics
+  advanced/         parent topics, and subtopics of the advanced lessons
+docs/               the guides
+examples/           a Supabase adapter, its database setup, and a server function for AI
+```

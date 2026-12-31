@@ -249,7 +249,7 @@ function showView(v) {
 }
 const mapHtml = () => `<div class="atlas"><svg id="net" tabindex="0" role="img" aria-label="A map of every topic, lesson and subtopic. The list view has the same links as text. Press plus or minus to zoom."></svg></div><p class="key atlaskey"><span><i></i>Not read yet</span><span><i class="read"></i>Read</span><span><i class="read bold"></i>Reviewed</span></p>`;
 function learnPage() {
-    main.innerHTML = `<section class="hero flat"><div><h1>Learn</h1></div></section>
+    main.innerHTML = `<section class="hero flat"><div><h1>Learn</h1><p>Small steps, strong connections.</p></div></section>
   <section class="wrap"><div class="headrow"><h2>Your lessons</h2>${viewHtml()}</div><div id="view">${viewNow() === "map" ? mapHtml() : listHtml()}</div></section>
   <section class="wrap" id="more" ${sample ? "" : "hidden"}><h2>Add a topic</h2><p style="margin-top:12px;max-width:66ch">Dendrite ${canSearch ? "searches the web and " : ""}writes a full lesson with flashcards and scenarios.</p>
     <div id="job" role="status">${jobHtml()}</div>${sample && orphans().length && (!job || job.error || job.done) ? `<p class="note">${esc(orphans().join(", "))} ${orphans().length > 1 ? "have" : "has"} no post yet, so ${orphans().length > 1 ? "they aren't" : "it isn't"} on your network. <button class="link" id="fixHub">Write ${orphans().length > 1 ? "them" : "it"} now</button></p>` : ""}

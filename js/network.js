@@ -88,6 +88,11 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     world.innerHTML = `<g class="links">${links}</g>${[["faint", faint], ["pale", pale], ["solid", solid + soma(O, 31, "root")]].map(([k, d]) => `<g class="${k}">${d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join("")}</g>`).join("")}<circle class="core" cx="3" cy="-2" r="9"/>${dots}`
       + tops.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="32" data-id="${esc(l.id)}"/>`).join("") + lessons.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="30" data-id="${esc(l.id)}"/>`).join("") + kids.map(u => `<circle class="hit" cx="${f(u.p.x)}" cy="${f(u.p.y)}" r="20" data-id="${esc(u.id)}"/>`).join("");
   }
+  /* the color of the gradient at this place, so that the outline of a name blends in */
+  function halo(x) {
+    const a = (svg.closest(".atlas,.hero") || svg).getBoundingClientRect(), t = Math.min(1, Math.max(0, (svg.getBoundingClientRect().left + x - a.left) / (a.width || 1))) * 2, i = t < 1 ? 1 : 2;
+    return `stroke:color-mix(in srgb,var(--g${i + 1}) ${Math.round(100 * (t - i + 1))}%,var(--g${i}))`;
+  }
   /* names keep one size at any zoom; when two would collide the more important one stays */
   function label() {
     const boxes = [], out = [], fs = W < 520 ? 13 : 15, at = p => ({ x: p.x * v.s + v.x, y: p.y * v.s + v.y });
@@ -100,7 +105,7 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
         const b = [x, y - size * .7, x + w, y + size * .6];
         if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 2 || boxes.some(k => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1])) continue;
         boxes.push(b);
-        out.push(`<text x="${f(x + w * side)}" y="${f(y + size * .33)}" font-size="${size}" text-anchor="${["start", "middle", "end"][side * 2]}" class="${o.cls || ""}" style="transform-origin:${["left", "center", "right"][side * 2]} center" ${o.seen === undefined ? "" : `font-weight="${Math.round(430 + 370 * o.seen)}"`} ${o.id ? `data-id="${esc(o.id)}"` : ""}>${esc(text)}</text>`);
+        out.push(`<text x="${f(x + w * side)}" y="${f(y + size * .33)}" font-size="${size}" text-anchor="${["start", "middle", "end"][side * 2]}" class="${o.cls || ""}" style="transform-origin:${["left", "center", "right"][side * 2]} center;${halo(x + w / 2)}" ${o.seen === undefined ? "" : `font-weight="${Math.round(430 + 370 * o.seen)}"`} ${o.id ? `data-id="${esc(o.id)}"` : ""}>${esc(text)}</text>`);
         return;
       }
     };
@@ -125,7 +130,7 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     if (!over) return;
     if (!own) {
       const x = over.p.x * v.s + v.x, y = over.p.y * v.s + v.y, end = x > W * .6; if (x < 0 || y < 0 || x > W || y > H) return;
-      own = document.createElementNS("http://www.w3.org/2000/svg", "text"); own.setAttribute("class", "extra over"); own.setAttribute("x", f(x + (end ? -16 : 16))); own.setAttribute("y", f(y + 5)); own.setAttribute("font-size", W < 520 ? 13 : 15); own.setAttribute("text-anchor", end ? "end" : "start"); own.style.transformOrigin = `${end ? "right" : "left"} center`; own.textContent = over.name; names.append(own);
+      own = document.createElementNS("http://www.w3.org/2000/svg", "text"); own.setAttribute("class", "extra over"); own.setAttribute("x", f(x + (end ? -16 : 16))); own.setAttribute("y", f(y + 5)); own.setAttribute("font-size", W < 520 ? 13 : 15); own.setAttribute("text-anchor", end ? "end" : "start"); own.style.transformOrigin = `${end ? "right" : "left"} center`; own.style.cssText += ";" + halo(x); own.textContent = over.name; names.append(own);
     }
     const a = own.getBBox(), pad = a.width * .22, l = own.getAttribute("text-anchor"), x1 = a.x - (l === "start" ? 0 : pad), x2 = a.x + a.width + (l === "end" ? 0 : pad);
     for (const t of all) if (t !== own) { const b = t.getBBox(); t.classList.toggle("back", b.x < x2 && b.x + b.width > x1 && b.y < a.y + a.height && b.y + b.height > a.y); }
