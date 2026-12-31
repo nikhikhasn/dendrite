@@ -9,7 +9,7 @@ Each page has an address after the `#`, such as `#learn` or `#lesson-attention`.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
 - **Test**: flashcards and real-life scenarios.
-- **Account**, the circle with the person's initial: Settings (name, email, reminder emails, dark mode, AI key, log out, delete account) and Stats.
+- **Account**, the circle with the person's initial, opens a menu: Notifications (flashcards to repeat and the next lesson), Stats and Settings (name, email, reminder emails, dark mode, AI key, log out, delete account).
 
 ## The intro video
 
@@ -50,15 +50,13 @@ Selecting text in a post offers Highlight and Comment. They are private and save
 
 What people write is kept, and they can edit it when they open the post again. "Mark as unlearned", at the end of the post or in its "⋯" menu in the dictionary, takes the post off the network, out of the dictionary and out of the tests and reminder emails. The post starts over: its quiz, flashcards, review dates and progress ring are reset. Their sentences, highlights, past answers and stats are kept.
 
-Learning a post makes its flashcards due the next day. After that, each card moves along these gaps, in days:
+The flashcards of a learned post come back three times in the week after it: 1, 3 and 6 days later. After that they come back once a month. A repeat counts once the whole deck is done. If it's done late, the next ones move along.
 
-1, 3, 7, 16, 35, 90, 180
+What's waiting shows as a number beside Test, a dot on the profile circle and a list under Notifications. The days are `REPEATS` and `EVERY` in `js/app.js`.
 
-- **Right**: the next, longer gap.
-- **Partly right**: the same gap again.
-- **Wrong**: back to one day.
+Each card also keeps a gap and a date of its own (`GAPS`). Only the reminder emails still use those.
 
-The gaps are `GAPS` in `js/app.js`. "Try again" does a whole deck over with the same questions. It never changes a review date and never makes a branch lighter, but a card they get right there counts for its boldness. The score of each whole round, right at the first try, is kept in `hist-<lesson>` as `rounds`.
+"Try again" does a whole deck over with the same questions. It never changes a review date and never makes a branch lighter, but a card they get right there counts for its boldness. The score of each whole round, right at the first try, is kept in `hist-<lesson>` as `rounds`.
 
 ## Marking
 

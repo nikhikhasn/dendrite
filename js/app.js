@@ -86,7 +86,7 @@ function take(next, c) {
   const changed = shown(next) !== shown(data), first = !col;
   data = next; col = c; keep(); status(); badge();
   (first ? dirty : did).forEach(push);
-  if (first && backend) { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (zone && data.reminders?.zone !== zone) put("reminders", { on: data.reminders?.on !== false, zone }); }
+  if (first && backend) { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (zone && data.reminders?.zone !== zone) put("reminders", { ...data.reminders, on: data.reminders?.on !== false, zone }); }
   if (gated === "wait" || (gated === "name" && myName()) || (changed && !busy() && gated !== "stay")) route(true);
   else if (changed && here().startsWith("lesson-") && !card) { paint(here().slice(7)); const l = lesson(here().slice(7)); if (l && !quiz?.got.length && !flush.size) finish(l); }
   restarted(old);
@@ -232,8 +232,8 @@ const deckOf = l => {
 };
 const cards = () => learned().flatMap(deckOf);
 const seen = s => !!(s?.seen || s?.box > 0); // answered in a review at least once
-const dueCards = () => cards().filter(c => c.s.due <= day());
-const ready = c => !seen(c.s) || c.s.due <= day(); // a first review counts at any time
+const waits = l => { const { due } = repeatOf(l); return due <= day(); };
+const ready = c => !seen(c.s) || waits(c.l); // a first review counts at any time, and a repeat takes the whole deck
 /* how grown a branch is: 0 when only read, a clear step at the first review, then slower */
 const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAPS.length)));
 const avg = (l, f) => { const c = deckOf(l).map(x => x.s); return c.length ? c.reduce((a, x) => a + f(x), 0) / c.length : 0; };
@@ -290,8 +290,8 @@ function rate(c, r, again) {
 const nextGap = (c, r) => !seen(c.s) && st(c.l.id)?.on === day() ? 1 : gapFor(c.s.box, r);
 /* forgot: back to tomorrow. shaky: repeat the last gap. got it: next gap up */
 const gapFor = (box, r) => r === 0 ? 1 : r === 1 ? GAPS[box] : GAPS[Math.min(GAPS.length - 1, box + 1)];
-/* how many decks have cards due, a deck being the flashcards of one post */
-const badge = () => { const n = new Set(dueCards().map(c => c.l.id)).size; $("#due").hidden = !n; $("#due").textContent = n; };
+/* how many lessons' flashcards are waiting: beside Test, and as a dot on the profile circle */
+const badge = () => { const n = repeats().length; $("#due").hidden = !n; $("#due").textContent = n; $("#who").classList.toggle("dot", !!n && !!person()); };
 
 /* ---------- AI: optional everywhere ----------
    Inside claude.ai the site is a demo of itself with a key: the key is an example, "Save key" and "Remove key" switch it
@@ -344,9 +344,9 @@ function tree(all, extra) {
   return { hubs: [...hubs.values()] };
 }
 function homePage() {
-  const L = learned(), nx = nextUp(), n = dueCards().length, T = tree();
+  const L = learned(), nx = nextUp(), R = repeats(), n = R.length, T = tree();
   main.innerHTML = `<section class="hero home"><div>
-    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every lesson you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>" + (INTRO.video ? `<button type="button" class="textlink" id="watch">Watch intro</button>` : "")}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
+    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every lesson you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>" + (INTRO.video ? `<button type="button" class="textlink" id="watch">Watch intro</button>` : "")}<div class="row">${n ? `<a class="btn" href="#${n === 1 ? "test-cards-" + esc(R[0].l.id) : "account-notes"}">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
     ${L.length ? `<p class="key">A branch is light once you've learned the lesson, and bold once you've got 80% of its flashcards right. </p>` : ""}</div></section>`;
@@ -750,7 +750,7 @@ function finish(l, again) {
       : `<div class="beside"><div><h3>${d.ok} of ${d.n} right</h3><p>You need ${enough(d.n)} to pass. Look again at:</p><ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}</li>`).join("")}</ul><p class="row"><button type="button" id="retry">Try again</button></p></div>${sprig}</div>`;
     if ($("#mark")) $("#mark").onclick = () => { learn(l); finish(l); askToLogin(); };
   } else {
-    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${boldness(l) === 1 ? `Next flashcards for this lesson: ${when(deckOf(l).map(c => c.s.due).sort()[0])}.` : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
+    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${boldness(l) === 1 ? `Its flashcards come back ${when(repeatOf(l).due)}.` : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
       ${missed.length ? `<ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}<br><span class="soft">${fmt(Q[i].a || Q[i].o[0])}</span></li>`).join("")}</ul>` : ""}
       ${data[K]?.text ? `<label for="recall">In my own words</label><textarea id="recall" rows="3" maxlength="3000">${esc(data[K].text)}</textarea>` : ""}
       <p class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}${Q.length ? `<button type="button" class="textlink" id="retry">${went(l.id)?.quiz ? "Retake the quiz" : "Take the quiz"}</button>` : ""}<button type="button" class="textlink" id="unmark">Mark as unlearned</button></p></div>${sprig}</div>`;
@@ -1093,6 +1093,24 @@ function keepRound(l, first, at = Date.now()) {
   const k = "hist-" + l.id, v = Math.round(100 * first.filter(r => r === 2).length / first.length);
   put(k, { ...data[k], rounds: [...(data[k]?.rounds || []), { at, v, n: first.length }].slice(-30) });
 }
+/* ---------- repeats ----------
+   A learned lesson's flashcards come back three times in the week after it, then once a month.
+   A whole round on or after that day counts as the repeat. */
+const REPEATS = [1, 3, 6], EVERY = 30;
+const plus = (d, n) => { const t = new Date(d + "T12:00"); t.setDate(t.getDate() + n); return t.toLocaleDateString("en-CA"); };
+function repeatOf(l) {
+  const on = st(l.id).on; let n = 0, due = plus(on, REPEATS[0]);
+  let R = rounds(l); const D = R.length ? [] : deckOf(l);
+  if (D.length && D.every(c => c.s.seen)) R = [{ at: +new Date(D.map(c => c.s.seen).sort().at(-1) + "T12:00") }]; // reviewed before rounds were kept
+  for (const x of R) { const d = new Date(x.at).toLocaleDateString("en-CA"); if (d < due) continue; n++; const a = plus(on, REPEATS[n] ?? 0), b = plus(d, n < 3 ? REPEATS[n] - REPEATS[n - 1] : EVERY); due = n < 3 && a > b ? a : b; }
+  return { n, due };
+}
+const repeats = () => learned().map(l => ({ l, ...repeatOf(l) })).filter(x => x.due <= day()).sort((a, b) => a.due < b.due ? -1 : 1);
+const nth = n => n < 3 ? `Repeat ${n + 1} of 3` : "Time for another round";
+function notesPage() {
+  const R = repeats(), nx = nextUp(), row = (h, t, sub) => `<li><a href="#${h}"><span><strong>${esc(t)}</strong><span class="soft">${sub}</span></span><i aria-hidden="true">›</i></a></li>`;
+  accountFrame("notes", R.length || nx ? `<ul class="notes">${R.map(({ l, n }) => row(`test-cards-${esc(l.id)}`, l.short || l.title, `${plural(deckOf(l).length, "flashcard")} · ${nth(n)}`)).join("")}${nx ? row(`lesson-${esc(nx.id)}`, nx.short || nx.title, `Next lesson · ${mins(nx)} minute read`) : ""}</ul>` : `<p class="soft" style="padding:26px 0">Nothing is waiting.</p>`);
+}
 /* topic: only this post. repeat: the round over again, with the same questions. That never changes the review dates */
 function startDeck(topic, repeat) {
   const all = cards().filter(c => !topic || c.l.id === topic), R = repeat ? [] : all.filter(ready), practice = !R.length;
@@ -1136,11 +1154,11 @@ function cardPage() {
     : n.open ? (n.text ? `<p style="margin:0"><strong>You wrote:</strong> ${esc(n.text)}</p>` : "")
     : `<form id="typed"><label for="say">Your answer</label><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="A few words or keywords is enough"></textarea><p class="row" style="margin-top:12px"><button>Check</button><button type="button" class="quiet" id="dunno">I don't know</button></p></form>`;
   const low = n.open && matchMedia("(max-width:820px)").matches; // on a phone the card has scrolled away by then, so the branch grows beside the mark
-  const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(day(nextGap(c, v.r)))}.` : "";
+  const v = n.verdict;
   main.innerHTML = `<div class="narrow"><div class="row" style="margin-bottom:10px"><span>Card ${d.i + 1} of ${d.list.length}${d.topic ? d.practice ? ` · Round ${rounds(c.l).length + 1}` : "" : d.practice || c.extra ? " · Extra practice" : ""}${c.retry ? " · Second try" : ""}</span></div><div class="bar"><i style="width:${100 * d.i / d.list.length}%"></i></div>
   <div class="card"><p class="from">${esc(c.l.title)}</p><p class="q">${fmt(c.q)}</p>${low ? "" : sprig}</div>
   ${ask}
-  ${n.open ? `<div class="note" role="status">${low ? sprig : ""}<h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}${next}</p></div>
+  ${n.open ? `<div class="note" role="status">${low ? sprig : ""}<h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}</p></div>
   <div class="row"><button id="nextC">Next card</button>${n.skipped ? "" : n.mode === "pick" ? (v.r === 2 ? `<button class="quiet" data-set="1">I guessed</button>` : "") : n.waiting ? "" : (v.by === "none" ? [2, 0] : [2, 1, 0].filter(x => x !== v.r)).map(x => `<button class="quiet" data-set="${x}">${v.by === "none" ? x ? "I had it right" : "I missed it" : ["Mark wrong", "Mark partly right", "Mark right"][x]}</button>`).join("")}<a href="#lesson-${esc(c.l.id)}" style="padding:10px">Reread the lesson</a></div>`
     : n.mode === "pick" ? `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button></p>` : ""}</div>`;
   grow(c.l, 1);
@@ -1206,7 +1224,7 @@ function deckDone() {
   const reread = weak.filter(x => x !== l).slice(0, 4), more1 = l && done ? `<button id="again">Try again</button>` : more ? `<button id="again">Review ${Math.min(10, left)} more</button>` : d.practice ? `<button id="again">Practise again</button>` : "";
   main.innerHTML = `<div class="narrow over"><h1>${done ? "Session done" : "Nothing due"}</h1>
     ${done ? scoreHtml(n(2), n(1), n(0)) + (l && d.kept && trend(rounds(l)) ? `<p>${trend(rounds(l))}</p>` : "") : ""}
-    <p class="soft">${done ? l ? `${esc(l.short || l.title)} ${boldness(l) === 1 ? "is bold in your network" : "gets bolder in your network with every card you get right"}.` : d.practice ? "This was extra practice, so your network and review dates stay the same." : n(0) ? "Missed cards come back tomorrow." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
+    <p class="soft">${done ? l ? `${esc(l.short || l.title)} ${boldness(l) === 1 ? "is bold in your network" : "gets bolder in your network with every card you get right"}.${d.kept ? ` Its flashcards come back ${when(repeatOf(l).due)}.` : ""}` : d.practice ? "This was extra practice, so your network and review dates stay the same." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
     <div class="row onward">${more1}<a class="textlink" href="#test-past">See answers</a>${l ? `<a class="textlink" href="#lesson-${esc(l.id)}">Read the lesson</a>` : ""}<a class="textlink" href="#test-flashcards">All flashcards</a></div></div>`;
   if ($("#again")) $("#again").onclick = () => l && done ? startDeck(d.topic, true) : more ? startDeck() : startDeck(d.topic, true);
 }
@@ -1375,7 +1393,7 @@ function askToLogin() {
 }
 function who() {
   const p = person(), a = $("#who"), n = myName() || p?.name || "";
-  a.classList.toggle("guest", !p); a.href = p ? "#account" : "#login";
+  a.classList.toggle("guest", !p); a.href = p ? "#account" : "#login"; if (p) { a.setAttribute("aria-haspopup", "true"); a.setAttribute("aria-expanded", "false"); a.setAttribute("role", "button"); } else for (const k of ["aria-haspopup", "aria-expanded", "role"]) a.removeAttribute(k); shutMenu();
   if (!p) { a.textContent = known ? "Log in" : ""; a.removeAttribute("aria-label"); return; }
   a.innerHTML = `<span class="face" aria-hidden="true">${esc(initial(n))}</span>`; a.setAttribute("aria-label", `Your account${n ? ": " + n : ""}`);
 }
@@ -1443,6 +1461,7 @@ const IC = {
   stats: icon(`<path d="M5 20v-7M12 20V4M19 20v-11"/>`),
   name: icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.800-6.500 8-6.500s7.400 2.100 8 6.500"/>`),
   mail: icon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`),
+  notes: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   bell: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
   out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
@@ -1452,8 +1471,21 @@ const IC = {
   right: icon(`<circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.700L16 9.500"/>`),
   book: icon(`<path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/>`)
 };
+const MINE = [["notes", "account-notes", "Notifications"], ["stats", "account-stats", "Stats"], ["settings", "account", "Settings"]];
+/* the menu under the profile circle */
+function shutMenu(e) { const m = $("#mine"); if (!m || (e?.type === "pointerdown" && e.target.closest?.("#mine,#who"))) return; m.remove(); $("#who").setAttribute("aria-expanded", "false"); if (e?.key) $("#who").focus(); }
+function openMenu() {
+  const a = $("#who"), n = repeats().length, h = here(), m = document.createElement("div"); m.id = "mine"; m.setAttribute("role", "navigation"); m.setAttribute("aria-label", "Your account");
+  m.innerHTML = MINE.map(([id, to, t]) => `<a href="#${to}" ${h === to ? 'aria-current="page"' : ""}>${IC[id]}<span>${t}</span>${id === "notes" && n ? `<b>${n}<span class="sr"> waiting</span></b>` : ""}</a>`).join("");
+  a.after(m); m.style.top = a.offsetTop + a.offsetHeight + 6 + "px"; m.style.right = m.offsetParent.clientWidth - a.offsetLeft - a.offsetWidth + "px"; a.setAttribute("aria-expanded", "true");
+  m.onclick = e => { if (e.target.closest("a")) shutMenu(); };
+}
+$("#who").onclick = e => { if (!person() || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); $("#mine") ? shutMenu() : openMenu(); };
+$("#who").onkeydown = e => { if (e.key === " ") { e.preventDefault(); e.currentTarget.click(); } if (e.key === "ArrowDown" && person()) { e.preventDefault(); if (!$("#mine")) openMenu(); $("#mine a").focus(); } };
+addEventListener("pointerdown", shutMenu); addEventListener("hashchange", () => shutMenu()); addEventListener("keydown", e => { if (e.key === "Escape") shutMenu(e); });
+document.addEventListener("focusin", e => { if ($("#mine") && !e.target.closest("#mine,#who")) shutMenu(); });
 function accountFrame(on, inner) {
-  const n = myName() || person()?.name || "", T = [["settings", "account", "Settings"], ["stats", "account-stats", "Stats"]];
+  const n = myName() || person()?.name || "", T = MINE;
   main.innerHTML = `<section class="hero flat mine"><div>${n ? `<span class="face" aria-hidden="true">${esc(initial(n))}</span>` : ""}<h1>${esc(n || "Your account")}</h1></div></section>
     <section class="wrap account"><nav class="tabs" aria-label="Account">${T.map(([id, h, t]) => `<a href="#${h}" ${id === on ? 'aria-current="page"' : ""}>${IC[id]}${t}</a>`).join("")}</nav>${inner}</section>`;
 }
@@ -1605,6 +1637,7 @@ function route(soft, back) {
   }
   else if (h === "learn") learnPage();
   else if (h === "account-stats") statsPage();
+  else if (h === "account-notes") notesPage();
   else if (h === "account") settingsPage();
   else homePage();
   badge();
