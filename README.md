@@ -23,9 +23,8 @@ Run this in the project folder, then open http://localhost:8000. Everyone needs 
 
 ## Status
 
-- The site points at a real Supabase project. Google sign-in still has to be turned on there, so nobody can log in on a hosted copy yet.
-- The connection was tested with the real Supabase library against a stand-in server, and the database rules on a real Postgres database.
-- The reminder emails were tested with a stand-in database and mail server. They haven't been sent through Gmail or run on Vercel yet.
+- The site is hosted on Vercel, and logging in with Google works.
+- The reminder emails are on. They were tested with a stand-in database and mail server, and a real one hasn't been confirmed yet.
 - The AI code was tested with stand-in replies. It hasn't been used with a real key yet.
 
 ## More documentation
