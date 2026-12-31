@@ -306,8 +306,9 @@ const smallNeuron = () => { const r = rng(42); return `<svg viewBox="-150 -120 3
 let net = null, picked = null;
 /* what has been read, for the home page; everything there is, for the map on the Learn page.
    Home also needs the unread post that a read one hangs from. It is drawn as unread until it is learned itself. */
+const node = l => ({ id: l.id, name: l.short || l.title, read: !!st(l.id), strength: strength(l), seen: boldness(l), rel: l.rel || [] });
 function tree(all) {
-  const hubs = new Map(), node = l => ({ id: l.id, name: l.short || l.title, read: !!st(l.id), strength: strength(l), seen: boldness(l), rel: l.rel || [] });
+  const hubs = new Map();
   for (const l of all ? lessons() : new Set(learned().reverse().map(l => lesson(l.under) || l))) {
     if (lesson(l.under)) continue; // drawn as a leaf of its lesson
     /* a lesson whose parent has no post yet grows straight from the centre */
@@ -461,7 +462,7 @@ const partsHtml = l => `<ul class="parts">${parts(l).map(({ name, i, post }) => 
   return `<li class="${post && st(post.id) ? "got" : ""}">${post ? `<a href="#lesson-${esc(post.id)}">${esc(post.title)}</a>${stateHtml(post)}`
     : `<span>${esc(name)}</span>${working ? `<span class="state next">Writing…</span>` : sample ? `<button class="link" data-part="${i}" data-of="${esc(l.id)}" aria-label="Write a lesson on ${esc(name)}" ${anyJob ? "disabled" : ""}>Write this lesson</button>` : `<span class="state soft">Not written yet</span>`}`}${mine && job.error ? `<p class="err">${esc(job.error)}</p>` : working ? `<p class="small">Dendrite is researching and writing this lesson. It can take a few minutes, so keep this page open.</p>` : ""}</li>`; }).join("")}</ul>`;
 const insideHtml = h => `<ul class="parts">${inside(h).map(l => `<li class="${st(l.id) ? "got" : ""}"><a href="#lesson-${esc(l.id)}">${esc(l.title)}</a>${stateHtml(l)}</li>`).join("")}</ul>`;
-const drawParts = () => document.querySelectorAll("[data-parts]").forEach(d => { const l = lesson(d.dataset.parts); if (l) d.innerHTML = partsHtml(l); });
+const drawParts = () => document.querySelectorAll("[data-parts]").forEach(d => { const l = lesson(d.dataset.parts); if (l) d.innerHTML = partsHtml(l); fan(); });
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-part]"); if (b && !b.disabled) write(lesson(b.dataset.of).subs[+b.dataset.part], b.dataset.of, +b.dataset.part); });
 const opened = new Set(); // dropdowns left open on the Learn page
 
@@ -618,12 +619,13 @@ function lessonPage(id) {
   <h2>Where it's used</h2><div class="uses">${l.uses.map(u => `<div><h3>${fmt(u.h)}</h3><p>${fmt(u.p)}</p></div>`).join("")}</div>
   ${l.cases?.length ? `<h2>Who uses it, and how</h2>${l.cases.map(c => `<h3 class="who">${esc(c.h)}</h3><p>${fmt(c.p)} <a href="${esc(c.u)}">${esc(c.t)}</a></p>`).join("")}` : ""}
   ${l.bench?.rows?.length ? `<h2>Benchmarks to know</h2><p>${fmt(l.bench.p)}</p><ul class="links bench">${l.bench.rows.map(b => `<li><div>${b.u ? `<a href="${esc(b.u)}">${esc(b.n)}</a>` : `<strong>${esc(b.n)}</strong>`}</div><div>${esc(b.m)}.<br><span class="soft">${esc(b.s)}.</span></div></li>`).join("")}</ul>` : ""}
-  ${papersOf(l).length ? `<h2>Research papers</h2><p class="soft" style="font-size:16px">Opening a paper saves it to your <a href="#research">Research</a> page, under ${esc(l.short || l.title)}.</p><ul class="links">${papersOf(l).map(x => `<li><a href="${esc(x.u)}" data-paper="${esc(l.id)}" data-why="${esc(x.why)}">${esc(x.t)}</a> <span class="mark" data-mark="${esc(paperKey(x.u))}">${data[paperKey(x.u)] ? "✓ Saved" : ""}</span><br>${esc(x.why)}</li>`).join("")}</ul>` : ""}
   ${l.byClaude && sample && !(l.cases && l.subs && l.research) ? `<div class="note" style="font-family:var(--ui);font-size:16px"><h3>This lesson is missing some newer parts</h3><p style="margin:8px 0 14px">Dendrite can add a company that uses it, research, benchmarks, tricky test options and its place in your network.</p><button id="enrich">Update this lesson</button><p id="enrichMsg" role="status" style="margin:10px 0 0"></p></div>` : ""}
   ${l.links.some(x => !isPaper(x.u)) ? `<h2>Read more</h2><ul class="links">${l.links.filter(x => !isPaper(x.u)).map(x => `<li><a href="${esc(x.u)}">${esc(x.t)}</a><br>${esc(x.why)}</li>`).join("")}</ul>` : ""}
-  <div id="noted"></div><div class="note" id="finish"></div>
-  ${parts(l).length ? `<h2>Go deeper, if you like</h2><p>These subtopics are optional. Each one you learn grows a leaf on ${esc(l.short || l.title)} in your network.</p><div data-parts="${esc(id)}">${partsHtml(l)}</div>` : ""}
-  ${l.hub && inside(l).length ? `<h2>Lessons in this topic</h2><p>Each one takes a part of ${esc(l.title)} further, and grows its own branch from it in your network.</p>${insideHtml(l)}` : ""}</article>`;
+  <div id="noted"></div>
+  ${papersOf(l).length ? `<details class="papers"><summary>Explore research papers</summary><p class="soft" style="font-size:16px">Opening a paper saves it to your <a href="#research">Research</a> page, under ${esc(l.short || l.title)}.</p><ul class="links">${papersOf(l).map(x => `<li><a href="${esc(x.u)}" data-paper="${esc(l.id)}" data-why="${esc(x.why)}">${esc(x.t)}</a> <span class="mark" data-mark="${esc(paperKey(x.u))}">${data[paperKey(x.u)] ? "✓ Saved" : ""}</span><br>${esc(x.why)}</li>`).join("")}</ul></details>` : ""}
+  <h2 id="ready">Ready to test yourself?</h2><div class="note" id="finish"></div>
+  ${parts(l).length ? `<h2>Go deeper, if you like</h2><p>These subtopics are optional. Each one you learn grows a branch on ${esc(l.short || l.title)} in your network.</p><div class="beside wide"><div data-parts="${esc(id)}">${partsHtml(l)}</div><div class="fan sprig" data-of="${esc(id)}"></div></div>` : ""}
+  ${l.hub && inside(l).length ? `<h2>Lessons in this topic</h2><p>Each one takes a part of ${esc(l.title)} further, and grows its own branch from it in your network.</p><div class="beside wide">${insideHtml(l)}<div class="fan sprig" data-of="${esc(id)}"></div></div>` : ""}</article>`;
   if (hasFig) window.FIGURES[id]($("#fig"));
   finish(l); paint(id); watchEnd(id);
   if ($("#enrich")) $("#enrich").onclick = async e => {
@@ -665,21 +667,30 @@ function choose(l, own, miss) {
   put("state-" + l.id, s);
 }
 /* the slides sit side by side, and the box moves to the one that is due */
-/* the topic's own piece of the network, beside its quiz and on its flashcards. p: how much of it has grown, g: how much of that is bold */
+/* the topic's own piece of the network, beside its quiz and on its flashcards. p: how much of it has grown. Until it's
+   learned again, a quiz shows it in grey */
 const sprig = '<div class="sprig"></div>';
+const stem = l => { const up = lesson(l.under), hub = l.hub ? l : hubFor((up || l).parent); return [...new Set([hub, up, l])].filter(Boolean).map(x => ({ ...node(x), ...(x.hub ? { kind: "hub", name: x.parent, count: inside(x).filter(y => st(y.id) || postsOf(y.id).some(z => st(z.id))).length } : { kind: x === up || !up ? "lesson" : "kid" }) })); };
+/* beside the optional lessons: what they would grow, dotted until it's learned. Pointing at a lesson lights up its branch, and the other way round */
+function fan() {
+  const el = $(".fan"), l = el && lesson(el.dataset.of); if (!l) return;
+  const kids = l.hub ? inside(l) : parts(l).map(p => p.post).filter(Boolean); el.hidden = !kids.length; if (el.hidden) return;
+  window.drawFan(el, stem(l), kids.map(x => ({ ...node(x), kind: l.hub ? "lesson" : "kid" })));
+  const box = el.parentNode, point = e => { const id = e.type === "pointerleave" ? null : e.target.closest?.("[data-id]")?.dataset.id || /#lesson-(.+)/.exec(e.target.closest?.("li")?.querySelector("a")?.hash)?.[1]; box.querySelectorAll("[data-id],.parts li").forEach(x => x.classList.toggle("lit", !!id && (x.dataset.id || x.querySelector("a")?.hash.slice(8)) === id)); };
+  box.onpointerover = box.onfocusin = point; box.onpointerleave = point;
+}
 let sprung = null; // what was drawn last, so that the next drawing grows on from there
-function grow(l, p, g) {
-  const el = $(".sprig"); if (!el) return;
-  const up = lesson(l.under), hub = l.hub ? null : hubFor((up || l).parent), was = sprung?.id === l.id ? sprung : null;
-  window.drawBranch(el, [hub, up].filter(Boolean).map(x => ({ id: x.id, read: !!st(x.id), bold: boldness(x) })), { id: l.id, name: l.short || l.title, p, g }, was);
-  sprung = { id: l.id, p, g };
+function grow(l, p, quizzing) {
+  const el = $(".sprig:not(.fan)"); if (!el) return;
+  const chain = stem(l), top = chain.at(-1); if (quizzing) Object.assign(top, { read: true, seen: 0 });
+  window.drawBranch(el, chain, p, sprung?.top.id === l.id ? sprung : null); sprung = { top, p };
 }
 const quizGrown = () => Math.min(1, quiz.got.filter(k => k === 0).length / enough(quiz.order.length));
 function drawQuiz(l, box) {
   const Q = quizOf(l), n = quiz.order.length;
   const slide = (qi, at) => { const c = Q[qi]; return `<section class="slide" aria-label="Question ${at + 1} of ${n}"><p class="q">${fmt(c.q)}</p><div class="opts">${quiz.opts[at].map(k => `<button type="button" class="opt" data-at="${at}" data-o="${k}"><span>${fmt(c.o[k])}</span></button>`).join("")}</div><div class="said" role="status"></div></section>`; };
   box.innerHTML = `<div class="qhead"><h3>Quiz</h3><span class="soft">${enough(n)} of ${n} to pass</span></div><div class="pips" aria-hidden="true">${quiz.order.map(() => "<i></i>").join("")}</div><div class="beside"><div class="reel2"><div class="track">${quiz.order.map(slide).join("")}</div></div>${sprig}</div>`;
-  grow(l, quizGrown(), 0);
+  grow(l, quizGrown(), true);
   const track = box.querySelector(".track"), reel = track.parentNode, S = [...track.children];
   const fit = at => { reel.style.height = S[at].offsetHeight + "px"; };
   const show = at => { S.forEach((x, i) => { x.inert = i !== at; }); track.style.transform = `translateX(${-100 * at}%)`; box.querySelectorAll(".pips i").forEach((p, i) => { p.className = quiz.got[i] === undefined ? i === at ? "now" : "" : quiz.got[i] === 0 ? "hit" : "out"; }); fit(at); };
@@ -695,7 +706,7 @@ function drawQuiz(l, box) {
   };
   track.onclick = e => {
     const b = e.target.closest(".opt"), at = +b?.dataset.at; if (!b || b.disabled || quiz.got[at] !== undefined) return;
-    quiz.got[at] = +b.dataset.o; saveQuiz(); mark(at); show(at); grow(l, quizGrown(), 0); S[at].querySelector(".on").focus({ preventScroll: true });
+    quiz.got[at] = +b.dataset.o; saveQuiz(); mark(at); show(at); grow(l, quizGrown(), true); S[at].querySelector(".on").focus({ preventScroll: true });
   };
   quiz.got.forEach((_, i) => mark(i));
   const at = Math.max(0, quiz.got.length - (quiz.got.length === n ? 1 : 0)); track.style.transition = "none"; show(at); track.offsetWidth; track.style.transition = "";
@@ -706,6 +717,7 @@ function finish(l, again) {
   if (!s || again || (quiz?.id === l.id ? quiz : tab.get(QUIZ))?.id === l.id) startQuiz(l, again); else quiz = null;
   const d = quiz?.done, missed = d ? quiz.order.filter((_, i) => quiz.got[i] !== 0) : [];
   const open = !Q.length ? false : d ? false : quiz && (!s || again || quiz.got.length);
+  $("#ready").hidden = !!s && !open; fan(); // once it's learned, the box below says so itself
   if (open) return drawQuiz(l, box);
   if (!s) {
     box.innerHTML = !Q.length ? `<h3>That's the whole lesson</h3><p class="row"><button type="button" id="mark">Finish</button></p>`
@@ -723,7 +735,7 @@ function finish(l, again) {
       wrote.oninput = () => flush.add(save); wrote.onchange = save;
     }
   }
-  if (Q.length) grow(l, s ? 1 : quizGrown(), boldness(l));
+  if (Q.length) grow(l, s ? 1 : quizGrown(), !s);
   if ($("#retry")) $("#retry").onclick = () => { runFlush(); finish(l, true); box.scrollIntoView({ block: "center" }); box.querySelector(".opt")?.focus({ preventScroll: true }); };
 }
 /* opened as soon as the page shows, read once its end has been on screen */
@@ -1095,7 +1107,7 @@ function cardPage() {
   ${n.open ? `<div class="note" role="status">${low ? sprig : ""}<h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}${next}</p></div>
   <div class="row"><button id="nextC">Next card</button>${n.skipped ? "" : n.mode === "pick" ? (v.r === 2 ? `<button class="quiet" data-set="1">I guessed</button>` : "") : n.waiting ? "" : (v.by === "none" ? [2, 0] : [2, 1, 0].filter(x => x !== v.r)).map(x => `<button class="quiet" data-set="${x}">${v.by === "none" ? x ? "I had it right" : "I missed it" : ["Mark wrong", "Mark partly right", "Mark right"][x]}</button>`).join("")}<a href="#lesson-${esc(c.l.id)}" style="padding:10px">Reread the lesson</a></div>`
     : n.mode === "pick" ? `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button></p>` : ""}</div>`;
-  grow(c.l, 1, boldness(c.l));
+  grow(c.l, 1);
   main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => pick(+b.dataset.k));
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { n.waiting = false; settle(+b.dataset.set, "me"); });
   if ($("#dunno")) $("#dunno").onclick = () => { n.skipped = true; settle(0, "me"); };

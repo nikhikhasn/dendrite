@@ -54,33 +54,56 @@ function layout(tree, aspect) {
   }
 }
 
-/* one topic by itself: the cell, the branches the topic hangs from, and its own branch, of which p (0 to 1) has grown and
-   g (0 to 1) is bold. from: the p and g to start from. ups: [{ id, read, bold }], from the centre outwards */
-window.drawBranch = (el, ups, top, from) => {
-  const S = [], dots = [], flat = matchMedia("(max-width:820px)").matches, P = [[0, 0]];
-  const seg = (a, ang, len, w, r, o) => { const t = ang + (r() - .5) * .3, b = { x: a.x + Math.cos(t) * len, y: a.y + Math.sin(t) * len }, k = (r() - .5) * len * .3; P.push([b.x, b.y]); S.push({ ...o, w, d: `M${f(a.x)} ${f(a.y)}Q${f((a.x + b.x) / 2 - Math.sin(t) * k)} ${f((a.y + b.y) / 2 + Math.cos(t) * k)} ${f(b.x)} ${f(b.y)}` }); return { b, t }; };
-  const twig = (a, ang, len, w, n, r, o, at) => { if (!n) return; const { b, t } = seg(a, ang, len, w, r, { ...o, a: at, b: at + len }); twig(b, t + .28 + r() * .3, len * .78, w * .68, n - 1, r, o, at + len); twig(b, t - .28 - r() * .3, len * .74, w * .64, n - 1, r, o, at + len); };
-  let at = { x: 0, y: 0 }, ang = -Math.PI / 2;
-  ups.forEach((u, i) => {
-    const r = rng(hash(u.id)), o = { p: 1, g: u.bold, cls: u.read ? "" : "un" }, s = seg(at, ang + (i % 2 ? -.35 : .35), 62, 6 - i, r, { ...o, a: 0, b: 1 });
-    dots.push({ ...s.b, r: 6 - i, cls: u.read ? "" : "un", g: u.bold, p: 1 }); at = s.b;
-  });
-  const r = rng(hash(top.id)), own = { own: true }, s = seg(at, ang, 40, 5, r, { ...own, a: 0, b: 40 });
-  dots.push({ ...s.b, r: 6, own: true, at: 40 });
-  for (const t of [-.62, .02, .62]) twig(s.b, s.t + t, 40, 3.2, 4, r, own, 40);
-  const far = Math.max(...S.filter(x => x.own).map(x => x.b)), reach = q => q ** .75 * far, part = (x, q) => Math.max(0, Math.min(1, (reach(q) - x.a) / (x.b - x.a)));
-  const X = P.map(p => p[0]), Y = P.map(p => p[1]), x1 = Math.min(...X, -22) - 6, y1 = Math.min(...Y) - 6, w = Math.max(...X, 22) + 6 - x1, h = 30 - y1;
-  let stubs = ""; for (let i = 0; i < 7; i++) { const t = i * .9 + .3, d = 20 + i * 5 % 9; stubs += limb({ x: Math.cos(t) * 8, y: Math.sin(t) * 8 }, { x: Math.cos(t) * d, y: Math.sin(t) * d }, 5, .8, "s" + i).d; }
-  const line = (x, bold) => `<path class="${bold ? "b" : x.cls || ""}" pathLength="1" d="${x.d}" style="stroke-width:${f(bold ? x.w * 1.9 + .6 : x.w * .8)}px"/>`;
-  el.innerHTML = `<svg viewBox="${(flat ? [-30, x1, h, w] : [x1, y1, w, h]).map(f).join(" ")}" role="img"><g${flat ? ' transform="rotate(90)"' : ""}>${S.map(x => line(x)).join("")}${S.map(x => line(x, true)).join("")}${dots.map(d => `<circle class="${d.cls || ""}" cx="${f(d.x)}" cy="${f(d.y)}" r="${d.r}"/>`).join("")}<path class="cell" d="${stubs}${soma({ x: 0, y: 0 }, 13, "root")}"/></g></svg><p>${esc(top.name)}</p>`;
-  const svg = el.firstChild, L = [...svg.querySelectorAll("[pathLength]")], C = [...svg.querySelectorAll("circle")];
-  const set = (p, g) => {
-    [...S, ...S].forEach((x, i) => { const q = i < S.length ? x.own ? part(x, p) : 1 : x.own ? Math.min(part(x, g), part(x, p)) : x.g; L[i].style.strokeDashoffset = 1 - q; L[i].style.opacity = q ? 1 : 0; });
-    dots.forEach((d, i) => { const q = d.own ? g : d.g; C[i].classList.toggle("b", d.own ? reach(q) >= d.at : q >= 1); C[i].style.transform = `scale(${d.own && reach(p) < d.at ? 0 : 1})`; });
-    svg.setAttribute("aria-label", `${top.name}: ${g ? `${Math.round(g * 100)}% bold` : `${Math.round(p * 100)}% grown`}`);
+/* one branch and the size of its dot. Home, the map and the drawing beside a quiz all use these, so they always look the same.
+   kind: "hub", "lesson" or "kid"; count: how many lessons a hub has; big: the map's larger dots for what has been learned */
+function piece(kind, a, n, count = 0, big) {
+  const g = n.strength, mid = (x, y) => x + (y - x) * n.seen;
+  const [w1, w2, bend, dot, seed, twigs, size] = kind === "hub" ? [mid(3, 10 + Math.min(6, count) + g * 14), mid(1.8, 5 + g * 5), .1, mid(big ? 11 : 7.5, 10 + Math.min(4, count) + g * 6), n.name, 1 + count, 24]
+    : kind === "lesson" ? [mid(2.5, 7 + g * 14), mid(1.5, 3.2 + g * 7), .12, mid(big ? 10 : 6, 10 + g * 11), n.id, 1 + Math.round(g * 3), 20]
+    : [mid(2, 5.5 + g * 11), mid(1.1, 2.2 + g * 4), .16, mid(big ? 7.5 : 4.5, 6.5 + g * 6), n.id, 1 + Math.round(g * 2), 13];
+  const b = limb(a, n.p, w1, w2, seed, bend);
+  return { d: b.d + (n.seen ? shoots(b.mid, seed, twigs, size) : ""), mid: b.mid, dot, look: n.seen ? "full" : n.read ? "half" : "none" };
+}
+/* the cell in the middle. The short stubs make it look alive before anything is learned */
+const cell = () => { let d = ""; for (let i = 0; i < 9; i++) { const t = i * .7 + .2, r = 50 + (i * 37 % 17); d += limb({ x: Math.cos(t) * 20, y: Math.sin(t) * 20 }, { x: Math.cos(t) * r, y: Math.sin(t) * r }, 9, 1, "stub" + i).d; } return d + soma({ x: 0, y: 0 }, 31, "root"); };
+const paths = d => d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join(""), CORE = '<circle class="core" cx="3" cy="-2" r="9"/>';
+const tint = n => n.seen > 0 && n.seen < 1 ? ` style="--mix:${Math.round(50 + 40 * n.seen)}%"` : "";
+
+/* one topic by itself: the cell, the branches it hangs from, and its own branch, drawn as on Home. chain: the topic last, each
+   { id, name, kind, read, seen, strength, count }. p (0 to 1) is how much of its branch has grown; whole, it gets its dot and its name.
+   from: the p and the topic as they were drawn last, to move on from */
+let drawn = 0;
+window.drawBranch = (el, chain, p, from) => {
+  const flat = matchMedia("(max-width:820px)").matches, top = chain.at(-1), k = chain.length, LEN = [[130], [92, 100], [80, 78, 74]][k - 1], id = "grow" + ++drawn;
+  let at = { x: 0, y: 0 }; const X = [-62, 62], Y = [-62, 62];
+  chain.forEach((n, i) => { const t = (flat ? 0 : -Math.PI / 2) + (k === 1 ? .2 : i % 2 ? -.42 : .42); n.a = at; at = n.p = { x: at.x + Math.cos(t) * LEN[i], y: at.y + Math.sin(t) * LEN[i] }; X.push(at.x - 22, at.x + 22); Y.push(at.y - 22, at.y + 22); });
+  /* the name keeps one size, however far the drawing is scaled down */
+  const W = el.clientWidth || 240, H = parseFloat(getComputedStyle(el).getPropertyValue("--tall")) || 250, box = () => [Math.min(...X), Math.min(...Y), Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)];
+  let fs = 15, half = 0; for (let i = 0; i < 4; i++) { const b = box(); fs = 14 / Math.min(1.25, W / Math.max(b[2], half * 2), H / (b[3] + fs)); half = top.name.length * fs * .29; }
+  X.push(top.p.x - half, top.p.x + half); Y.push(top.p.y - 22 - fs * 1.2);
+  const layer = (n, cls = "") => { const x = piece(n.kind, n.a, n, n.count); return `<g class="${x.look} ${cls}"${tint(n)}><g${n === top || cls ? ` mask="url(#${id})"` : ""}>${paths(x.d)}</g><path class="dot${n === top || cls ? " tip" : ""}" d="${soma(n.p, x.dot, n.id)}"/></g>`; };
+  const was = from && from.top.seen !== top.seen ? { ...from.top, a: top.a, p: top.p } : null, line = piece(top.kind, top.a, top).mid, hidden = (k === 1 ? 34 : 7) / LEN[k - 1];
+  el.innerHTML = `<svg viewBox="${box().map(f).join(" ")}" role="img" aria-label="${esc(top.name)}: ${top.seen ? `${Math.round(top.seen * 100)}% bold` : `${Math.round(p * 100)}% grown`}">
+    <mask id="${id}" maskUnits="userSpaceOnUse" x="-900" y="-900" width="1800" height="1800"><path class="front" pathLength="1" d="M${line.map(q => `${f(q.x)} ${f(q.y)}`).join("L")}"/></mask>
+    ${chain.slice(0, -1).map(n => layer(n)).join("")}${was ? layer(was, "old") : ""}${layer(top, was ? "new" : "")}<g class="full">${paths(cell())}</g>${CORE}
+    <text x="${f(top.p.x)}" y="${f(top.p.y - 22)}" font-size="${f(fs)}" text-anchor="middle" font-weight="${Math.round(430 + 370 * top.seen)}"${top.kind === "hub" ? ' font-style="italic"' : ""}>${esc(top.name)}</text></svg>`;
+  const svg = el.firstChild, set = p => { svg.querySelector(".front").style.strokeDashoffset = p < 1 ? 1 - hidden - p * (1 - hidden) : 0; svg.classList.toggle("whole", p >= 1); };
+  if (from) { el.classList.add("still"); set(from.p); svg.classList.add("before"); svg.getBoundingClientRect(); el.classList.remove("still"); svg.classList.remove("before"); }
+  set(p);
+};
+
+/* a topic with everything that can grow from it, beside the list of optional lessons. What has been learned looks as it does
+   on Home; what hasn't is a dotted branch. chain: as in drawBranch. kids: [{ id, name, kind, read, seen, strength }] */
+window.drawFan = (el, chain, kids) => {
+  const W = el.clientWidth || 340, fs = 14, H = Math.max(kids.length * 40, 170), k = W < 330 ? .5 : .6, wide = Math.min(W * .48, Math.max(...kids.map(n => n.name.length)) * fs * .57 + 6), X = W - wide - 16;
+  const at = (x, y) => ({ x: x / k, y: y / k }), O = { x: 0, y: 0 }, x0 = 62 * k + 2, y0 = H / 2; let a = O;
+  chain.forEach((n, i) => { n.a = a; a = n.p = at((X - x0) * [[.42], [.3, .58], [.25, .45, .65]][chain.length - 1][i], chain.length > 1 ? i % 2 ? 9 : -13 : 0); });
+  kids.forEach((n, i) => { const t = kids.length > 1 ? i / (kids.length - 1) * 2 - 1 : 0; n.a = a; n.p = at(X - x0 - 26 * t * t, t * (H / 2 - 16)); });
+  const one = n => {
+    const x = piece(n.kind, n.a, n, n.count), dot = `<path class="dot" d="${soma(n.p, n.read ? x.dot : 7, n.id)}"/>`;
+    return `<g class="${n.read ? x.look : "none dotted"}" data-id="${esc(n.id)}"${tint(n)}>${n.read ? paths(x.d) : `<path class="dots-line" d="M${x.mid.map(q => `${f(q.x)} ${f(q.y)}`).join("L")}"/>`}${dot}</g>`;
   };
-  if (from && (from.p !== top.p || from.g !== top.g)) { el.classList.add("still"); set(from.p, from.g); svg.getBoundingClientRect(); el.classList.remove("still"); }
-  set(top.p, top.g);
+  el.innerHTML = `<svg viewBox="0 0 ${f(W)} ${H}" height="${H}" aria-hidden="true"><g transform="translate(${f(x0)} ${y0}) scale(${k})">${kids.map(one).join("")}${chain.map(one).join("")}<g class="full">${paths(cell())}</g>${CORE}</g>${kids.map(n => `<a href="#lesson-${esc(n.id)}" tabindex="-1" data-id="${esc(n.id)}"><rect x="${f(n.p.x * k + x0 - 14)}" y="${f(n.p.y * k + y0 - 17)}" width="${f(wide + 40)}" height="34"/><text x="${f(n.p.x * k + x0 + 13)}" y="${f(n.p.y * k + y0 + 5)}" font-size="${fs}" class="${n.read ? "" : "yet"}">${esc(n.name)}</text></a>`).join("")}</svg>`;
 };
 
 window.drawNetwork = (svg, tree, { onPick, open }) => {
@@ -92,8 +115,12 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
   function body() {
     let solid = "", pale = "", faint = "", partly = "", links = "", dots = "";
     /* between learned and bold, the shade is in between too */
-    const shade = n => n.seen > 0 && n.seen < 1 ? ` style="fill:color-mix(in srgb,var(--on) ${Math.round(50 + 40 * n.seen)}%,var(--stain))"` : "", mid = (n, a, b) => a + (b - a) * n.seen;
-    const add = (n, d) => { if (shade(n)) partly += `<path d="${d}"${shade(n)}/>`; else if (n.seen) solid += d; else if (n.read) pale += d; else faint += d; }, dot = (n, r) => { dots += `<path class="dot ${n.seen ? "full" : n.read ? "half" : "none"}"${shade(n)} data-dot="${esc(n.id)}" d="${soma(n.p, r, n.id)}"/>`; };
+    const shade = n => n.seen > 0 && n.seen < 1 ? ` style="fill:color-mix(in srgb,var(--on) ${Math.round(50 + 40 * n.seen)}%,var(--stain))"` : "";
+    const add = (kind, a, n, count) => {
+      const x = piece(kind, a, n, count, open && n.read);
+      if (shade(n)) partly += `<path d="${x.d}"${shade(n)}/>`; else if (n.seen) solid += x.d; else if (n.read) pale += x.d; else faint += x.d;
+      dots += `<path class="dot ${x.look}"${shade(n)} data-dot="${esc(n.id)}" d="${soma(n.p, x.dot, n.id)}"/>`;
+    };
     const seen = new Set();
     for (const l of nodes) for (const id of l.rel) {
       const m = find(id), key = [l.id, id].sort().join();
@@ -101,23 +128,11 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
       const c = { x: (l.p.x + m.p.x) / 2 * .55, y: (l.p.y + m.p.y) / 2 * .55 };
       links += `<path data-ends="${esc(l.id)} ${esc(m.id)}" d="M${f(l.p.x)} ${f(l.p.y)}Q${f(c.x)} ${f(c.y)} ${f(m.p.x)} ${f(m.p.y)}"/>`;
     }
-    /* short stubs, so that the cell looks alive before anything is learned */
-    for (let i = 0; i < 9; i++) { const t = i * .7 + .2, d = 50 + (i * 37 % 17); solid += limb({ x: Math.cos(t) * 20, y: Math.sin(t) * 20 }, { x: Math.cos(t) * d, y: Math.sin(t) * d }, 9, 1, "stub" + i).d; }
     for (const h of tree.hubs) {
-      if (!h.bare) {
-        const n = h.lessons.length, g = h.strength, on = h.seen, b = limb(O, h.p, mid(h, 3, 10 + Math.min(6, n) + g * 14), mid(h, 1.8, 5 + g * 5), h.name, .1);
-        add(h, b.d + (on ? shoots(b.mid, h.name, 1 + n, 24) : "")); dot(h, mid(h, h.read && open ? 11 : 7.5, 10 + Math.min(4, n) + g * 6));
-      }
-      for (const l of h.lessons) {
-        const on = l.seen, e = limb(h.bare ? O : h.p, l.p, mid(l, 2.5, 7 + l.strength * 14), mid(l, 1.5, 3.2 + l.strength * 7), l.id);
-        add(l, e.d + (on ? shoots(e.mid, l.id, 1 + Math.round(l.strength * 3), 20) : "")); dot(l, mid(l, open && l.read ? 10 : 6, 10 + l.strength * 11));
-        for (const u of l.kids) {
-          const t = limb(l.p, u.p, mid(u, 2, 5.5 + u.strength * 11), mid(u, 1.1, 2.2 + u.strength * 4), u.id, .16);
-          add(u, t.d + (u.seen ? shoots(t.mid, u.id, 1 + Math.round(u.strength * 2), 13) : "")); dot(u, mid(u, open && u.read ? 7.5 : 4.5, 6.5 + u.strength * 6));
-        }
-      }
+      if (!h.bare) add("hub", O, h, h.lessons.length);
+      for (const l of h.lessons) { add("lesson", h.bare ? O : h.p, l); for (const u of l.kids) add("kid", l.p, u); }
     }
-    world.innerHTML = `<g class="links">${links}</g>${[["faint", faint], ["pale", pale], ["solid", solid + soma(O, 31, "root")]].map(([k, d]) => `<g class="${k}">${d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join("")}</g>`).join("")}<g>${partly}</g><circle class="core" cx="3" cy="-2" r="9"/>${dots}`
+    world.innerHTML = `<g class="links">${links}</g>${[["faint", faint], ["pale", pale], ["solid", solid + cell()]].map(([k, d]) => `<g class="${k}">${paths(d)}</g>`).join("")}<g>${partly}</g>${CORE}${dots}`
       + tops.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="32" data-id="${esc(l.id)}"/>`).join("") + lessons.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="30" data-id="${esc(l.id)}"/>`).join("") + kids.map(u => `<circle class="hit" cx="${f(u.p.x)}" cy="${f(u.p.y)}" r="20" data-id="${esc(u.id)}"/>`).join("");
   }
   /* names keep one size at any zoom, except a little smaller when the map is zoomed out past the whole network.
