@@ -44,7 +44,7 @@ export function reminder({ name, docs, lessons, today, site, off = site + "#acco
       quote: top.due[0].q, button: "Review flashcards", href: one ? `test-cards-${top.l.id}` : "test-cards" }; })(),
     scenario: w.scenario && (() => { const l = w.scenario.l; return {
       subject: `Try this ${short(l)} scenario again`, title: `Scenario to retry: ${short(l)}`, note: `You got ${Math.round(w.scenario.score)}% on it last time. What would you say now?`, quote: w.scenario.q, button: "Try it again", href: `test-retry-${l.id}-${w.scenario.n}` }; })(),
-    post: w.post && { subject: `Your next post is ready: ${w.post.title}`, title: w.post.title, note: `${w.post.summary} A ${mins(w.post)} minute read.`, button: "Read the post", href: "lesson-" + w.post.id, next: true } };
+    post: w.post && { subject: `Your next lesson is ready: ${w.post.title}`, title: w.post.title, note: `${w.post.summary} A ${mins(w.post)} minute read.`, button: "Read the lesson", href: "lesson-" + w.post.id, next: true } };
   /* Cards come first because their date matters: an email on the day one is due, then once a week while it waits.
      Without any, an email after two days away, then once a week. */
   const order = parts.cards ? w.late.some(d => d % 7 === 0) ? ["cards", "scenario", "post"] : [] : w.away % 7 === 2 ? ["scenario", "post"] : [];
@@ -61,9 +61,9 @@ export function reminder({ name, docs, lessons, today, site, off = site + "#acco
 <tr><td style="padding:28px 30px 34px"><p style="margin:0;font-size:16px;line-height:1.55;color:#17120a">${esc(lead.note)}</p>
 ${lead.quote ? `<p style="margin:16px 0 0;font-size:20px;line-height:1.45;color:#17120a;${serif}">${esc(lead.quote)}</p>` : ""}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td style="background:#17120a;border-radius:6px"><a href="${url(lead.href)}" style="display:inline-block;padding:13px 22px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${esc(lead.button)}</a></td></tr></table></td></tr>
-${more.map(m => `<tr><td style="padding:0 30px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid #e4dac4;padding:20px 0"><p style="margin:0 0 4px;font-size:17px;font-weight:700;color:#17120a">${m.next ? "Next post: " : ""}${esc(m.title)}</p><p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#5d5544">${esc(m.note)}</p><a href="${url(m.href)}" style="font-size:15px;font-weight:700;color:#1b3fc4">${esc(m.button)}</a></td></tr></table></td></tr>`).join("\n")}
+${more.map(m => `<tr><td style="padding:0 30px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid #e4dac4;padding:20px 0"><p style="margin:0 0 4px;font-size:17px;font-weight:700;color:#17120a">${m.next ? "Next lesson: " : ""}${esc(m.title)}</p><p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#5d5544">${esc(m.note)}</p><a href="${url(m.href)}" style="font-size:15px;font-weight:700;color:#1b3fc4">${esc(m.button)}</a></td></tr></table></td></tr>`).join("\n")}
 <tr><td style="padding:22px 30px 30px;border-top:1px solid #e4dac4"><p style="margin:0;font-size:13px;line-height:1.6;color:#5d5544">You get at most one email a day, and none when nothing is waiting. <a href="${esc(off)}" data-off style="color:#5d5544">Turn off reminders</a></p></td></tr>
 </table></td></tr></table>`;
-  const text = [`${hi} ${intro}`, lead.title, lead.note, lead.quote, `${lead.button}: ${site}#${lead.href}`, ...more.map(m => `${m.next ? "Next post: " : ""}${m.title}\n${m.note}\n${m.button}: ${site}#${m.href}`), `Turn off reminders: ${off}`].filter(Boolean).join("\n\n");
+  const text = [`${hi} ${intro}`, lead.title, lead.note, lead.quote, `${lead.button}: ${site}#${lead.href}`, ...more.map(m => `${m.next ? "Next lesson: " : ""}${m.title}\n${m.note}\n${m.button}: ${site}#${m.href}`), `Turn off reminders: ${off}`].filter(Boolean).join("\n\n");
   return { kind, subject: lead.subject, preview: lead.quote || lead.note, html, text };
 }

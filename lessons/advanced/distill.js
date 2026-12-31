@@ -312,7 +312,7 @@ POST("distillation", 5, {
   id: "licence-terms", title: "Licence terms: are you allowed to do this?", short: "Licence terms", rel: ["sequence-distillation", "fine-tuning-or-rag"],
   subs: ["Two sets of rules", "What “compete” means", "Open isn't always free", "Whose data it is", "Keeping a record", "If you find a problem"],
   summary: "Many providers don't let you train competing models on their output, and open models have conditions too. Find out before you collect data, because a trained model can't be untrained.",
-  intro: "The technical part of distillation takes a few weeks. The question of whether it was allowed can surface two years later, when a buyer's lawyers go through your company. An hour of reading at the start is the best-paid hour of the project. This post isn't legal advice, but it shows which questions to ask.",
+  intro: "The technical part of distillation takes a few weeks. The question of whether it was allowed can surface two years later, when a buyer's lawyers go through your company. An hour of reading at the start is the best-paid hour of the project. This lesson isn't legal advice, but it shows which questions to ask.",
   sections: [
     { h: "Two sets of rules", p: [
       "**Terms of use** apply when you call a model through an API. That's a contract: the provider says what you may do with the output. The question of who owns the text is separate from this. You can own an output and still have agreed not to train on it.",

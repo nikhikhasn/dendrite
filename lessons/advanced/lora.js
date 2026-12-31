@@ -359,7 +359,7 @@ for n in (10_000, 100_000, 1_000_000):
     { h: "Protecting privacy", p: "A smaller adapter has less room to memorise single customers. It's a useful extra layer, though not a replacement for removing names." }],
   cases: [C("Thinking Machines", "In 2025 the lab of former OpenAI staff compared LoRA at ranks from 1 to 512 with full fine-tuning, on models from Llama and Qwen. On small and medium datasets both learned equally well. On large ones, low ranks fell behind at the point where the estimate says the adapter is full. LoRA got there with a little over two thirds of the computing work. The lab built its training service Tinker around LoRA.", "https://thinkingmachines.ai/blog/lora/", "Thinking Machines: LoRA Without Regret")],
   research: [
-    L("How Much Can a LoRA Adapter Memorize?", "https://arxiv.org/abs/2607.21351", "A direct study of the question in this post."),
+    L("How Much Can a LoRA Adapter Memorize?", "https://arxiv.org/abs/2607.21351", "A direct study of the question in this lesson."),
     L("LoRA Learns Less and Forgets Less", "https://arxiv.org/abs/2405.09673", "Shows the limit in practice: on large code and maths datasets LoRA learned less, but also forgot less."),
     L("Intrinsic Dimensionality", "https://arxiv.org/abs/2012.13255", "Why small tasks need so few free numbers."),
     L("S-LoRA", "https://arxiv.org/abs/2311.03285", "Serves thousands of adapters on one machine, where the size of each one starts to count.")],

@@ -3,7 +3,7 @@ POST("embeddings", 0, {
   id: "vector-representation", title: "Meaning as a list of numbers", short: "Vectors", rel: ["query-key-value"],
   subs: ["Direction and length", "Distributional idea", "Cosine or dot product", "Anisotropy", "Vectors leak text", "Shorter vectors"],
   summary: "An embedding turns text into a point in space, where nearby points mean similar things. What each number means is hidden, but distances and directions are useful.",
-  intro: "A computer sees “refund” and “money back” as two unrelated strings. They share no words, so a plain search for one misses the other. An embedding gives each a list of numbers, and the two lists turn out almost the same. This post is about what those numbers are, what they aren't, and what you can safely do with them.",
+  intro: "A computer sees “refund” and “money back” as two unrelated strings. They share no words, so a plain search for one misses the other. An embedding gives each a list of numbers, and the two lists turn out almost the same. This lesson is about what those numbers are, what they aren't, and what you can safely do with them.",
   sections: [
     { h: "From words to positions", p: [
       "The idea is older than deep learning: you can tell what a word means by the company it keeps. “Coffee” and “tea” both appear near “cup”, “hot” and “drink”. If a model must predict the neighbours of a word from its vector, then words with the same neighbours need nearly the same vector.",

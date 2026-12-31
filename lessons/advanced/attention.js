@@ -94,7 +94,7 @@ print((w @ V)[0])     # new vector for "bank": about [1.78, 0.55]` },
   subs: ["What the dot product measures", "Why scores grow", "Saturated softmax", "Why the square root", "QK-norm", "Temperature"],
   fig: "A worked example with real numbers",
   summary: "Attention scores are dot products divided by the square root of the key size. That small division keeps softmax from locking on to one token and stopping the model from learning.",
-  intro: "In 2023, Google researchers were training a vision model with about 8 billion weights. After a few thousand steps the training loss shot up and never recovered. The culprit was inside attention: a few scores had grown so large that each token stared at a single other token. This post is about the small piece of arithmetic that is meant to prevent that, and what to do when it isn't enough.",
+  intro: "In 2023, Google researchers were training a vision model with about 8 billion weights. After a few thousand steps the training loss shot up and never recovered. The culprit was inside attention: a few scores had grown so large that each token stared at a single other token. This lesson is about the small piece of arithmetic that is meant to prevent that, and what to do when it isn't enough.",
   sections: [
     { h: "What a dot product measures", p: [
       "Multiply two vectors entry by entry and add up the results. That's a dot product. It is large when the vectors point the same way and are long, near zero when they are unrelated, and negative when they point in opposite directions.",
@@ -179,7 +179,7 @@ for s in (raw, raw / np.sqrt(d)):
   subs: ["Where n² comes from", "When it dominates", "Compute versus memory", "Sliding windows", "The lower bound", "Cost while generating"],
   fig: "How to pay less",
   summary: "Every token compares with every other, so twice the text means four times the attention work. This one fact shapes context limits, prices and most new model designs.",
-  intro: "You paste a 10-page document into a model and get an answer in a moment. You paste 100 pages, and you might expect to wait ten times as long. For the attention part of the work, it's closer to a hundred times. This post shows where that comes from, when it really bites, and how people get around it.",
+  intro: "You paste a 10-page document into a model and get an answer in a moment. You paste 100 pages, and you might expect to wait ten times as long. For the attention part of the work, it's closer to a hundred times. This lesson shows where that comes from, when it really bites, and how people get around it.",
   sections: [
     { h: "Where the square comes from", p: [
       "Attention builds a table with one row for each token that asks and one column for each token that can be looked at. With n tokens, the table has n × n cells. Each cell needs a dot product. Then each row is used to mix the values, which touches every cell again.",

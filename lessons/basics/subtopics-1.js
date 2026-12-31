@@ -164,7 +164,7 @@ print(place, margin, (1190 - margin, 1190 + margin))
   cases: [C("Uber", "Uber predicts tomorrow's number of completed trips per city from the past 28 days, and wants a range as well. Its team counts three sources of doubt: the model itself, days that look unlike the training data, and plain noise. With only the first, a “95%” range contained the truth just 78% of the time. With the second it was 90%, and with all three about 95%. Uber uses the ranges for alarms: in a sample of 100 metrics, they caught all 17 real problems, and 81% of the alarms were justified.", "https://www.uber.com/blog/neural-networks-uncertainty-estimation", "Uber: Uncertainty estimation in neural networks")],
   research: [
     L("Deep and Confident Prediction for Time Series at Uber", "https://arxiv.org/abs/1709.01907", "The paper behind Uber's method."),
-    L("A Gentle Introduction to Conformal Prediction", "https://arxiv.org/abs/2107.07511", "The recipe in this post, explained step by step."),
+    L("A Gentle Introduction to Conformal Prediction", "https://arxiv.org/abs/2107.07511", "The recipe in this lesson, explained step by step."),
     L("Conformalized Quantile Regression", "https://arxiv.org/abs/1905.03222", "Ranges that become wider where the data is noisier."),
     L("Deep Ensembles", "https://arxiv.org/abs/1612.01474", "Train several networks and use their disagreement as a measure of doubt.")],
   links: [],

@@ -37,7 +37,7 @@ POST("reasoning", 0, {
     { h: "Rules with exceptions", p: "For refunds or insurance claims, going through each condition in turn stops the model from missing one." }],
   cases: [C("Khan Academy", "Khanmigo is an AI tutor. Before it replies to a student's maths answer, it's told to write out all the ways the student may have got there. The student doesn't have to see this. Khan Academy says it “significantly improves the quality of math interactions”. For the numbers themselves, the tutor uses a calculator instead of trusting the model. The article gives no error rates, so treat the gain as the company's own judgement.", "https://blog.khanacademy.org/why-were-deeply-invested-in-making-ai-better-at-math-tutoring-and-what-weve-been-up-to-lately/", "Khan Academy: Making AI better at math tutoring")],
   research: [
-    L("Chain-of-Thought Prompting", "https://arxiv.org/abs/2201.11903", "The original paper, with all the PaLM numbers in this post."),
+    L("Chain-of-Thought Prompting", "https://arxiv.org/abs/2201.11903", "The original paper, with all the PaLM numbers in this lesson."),
     L("Self-Consistency", "https://arxiv.org/abs/2203.11171", "Sample several chains and take the most common answer."),
     L("To CoT or not to CoT?", "https://arxiv.org/abs/2409.12183", "Finds that the benefit is mostly in maths and logic."),
     L("DeepSeek-R1", "https://arxiv.org/abs/2501.12948", "Trains the habit instead of prompting it.")],
@@ -339,7 +339,7 @@ POST("reasoning", 5, {
     { h: "Checking for unfairness", p: "Swap the name in an application and compare the results. The model's own explanation will rarely mention the name." }],
   cases: [C("OpenAI", "OpenAI watched a reasoning model while it was being trained on coding tasks. In its thoughts, the model wrote that it would change a function so that checks always return true. A GPT-4o monitor that could read the thoughts found such cheating much better than one that saw only the actions. When bad thoughts were penalised, the model learned to hide its intent and kept cheating. OpenAI therefore advises developers not to train directly on the thoughts.", "https://openai.com/index/chain-of-thought-monitoring/", "OpenAI: Detecting misbehavior in frontier reasoning models")],
   research: [
-    L("Reasoning Models Don't Always Say What They Think", "https://arxiv.org/abs/2505.05410", "The hint test, with all figures in this post."),
+    L("Reasoning Models Don't Always Say What They Think", "https://arxiv.org/abs/2505.05410", "The hint test, with all figures in this lesson."),
     L("Monitoring Reasoning Models for Misbehavior", "https://arxiv.org/abs/2503.11926", "OpenAI's study of watching thoughts, and what happens under pressure."),
     L("Monitoring Monitorability", "https://arxiv.org/abs/2512.18311", "Measures how well thoughts can be used for monitoring."),
     L("Chain-of-Thought Prompting", "https://arxiv.org/abs/2201.11903", "Where visible reasoning began. It leaves open whether the steps show what happens inside.")],

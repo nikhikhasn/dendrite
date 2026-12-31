@@ -142,7 +142,7 @@ POST("evals", 2, {
       "So if you compare model A with model B, don't let A be the judge. Take a third model from another maker. If that isn't possible, use two judges from different makers and look at where they disagree."] },
     { h: "Smaller tricks that work", p: [
       "Judges are swayed by several other things. An answer that sounds certain does better than one that admits doubt. A made-up reference (“according to a 2023 study”) lends weight. Lists and bold text make an answer look organised. One study counted twelve such biases and found traces of them even in strong models.",
-      "And then there's **position**: in a comparison, being shown first or second can decide the result. That one has a neat cure, and its own post."] },
+      "And then there's **position**: in a comparison, being shown first or second can decide the result. That one has a neat cure, and its own lesson."] },
     { h: "A worked example: take length out", p: [
       "You compare 200 pairs. The new prompt wins 136 of them, **68%**. But the new answers have 210 words on average and the old ones 120.",
       "Now look only at pairs of similar length, say within 10%. There are 60. The new prompt wins 31 of those, or 52%. That's a coin toss. In the other 140 pairs it wins 105, or 75%. Nearly the whole victory came from length."],

@@ -236,6 +236,9 @@ const ready = c => !seen(c.s) || c.s.due <= day(); // a first review counts at a
 const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAPS.length)));
 const avg = (l, f) => { const c = deckOf(l).map(x => x.s); return c.length ? c.reduce((a, x) => a + f(x), 0) / c.length : 0; };
 const strength = l => avg(l, grown), reviewed = l => avg(l, s => seen(s) ? 1 : 0);
+/* how bold a branch is, 0 to 1: fully once 80% of its flashcards were answered right, in one round or over several.
+   It's kept in the post's state and never goes down. Branches reviewed before this rule have no number and stay bold. */
+const boldness = l => { const s = st(l.id); return !s ? 0 : s.bold ?? (reviewed(l) ? 1 : 0); };
 /* how far someone is with a post: 0 not opened, 1 opened, 2 read to the end, 3 learned, which takes 80% on its quiz.
    Posts opened before this was kept are known from the time spent on them. */
 const went = id => data["post-" + id];
@@ -253,7 +256,9 @@ function rate(c, r) {
   const s = JSON.parse(JSON.stringify(st(c.l.id)));
   let box = c.s.box;
   if (r === 0) box = 0; else if (r === 2) box = Math.min(GAPS.length - 1, box + 1);
-  const next = { box, due: day(nextGap(c, r)), seen: day() };
+  const next = { box, due: day(nextGap(c, r)), seen: day() }, D = deckOf(c.l);
+  c.from ??= boldness(c.l); // correcting a mark counts from where the branch was before this card
+  s.bold = Math.max(c.from, Math.min(1, D.filter(x => (x.i === c.i ? box : x.s.box) > 0).length / enough(D.length)));
   if (typeof c.i === "string") (s.quiz ??= {})[c.i.slice(1)] = next; else s.cards[c.i] = next;
   put("state-" + c.l.id, s);
 }
@@ -302,7 +307,7 @@ let net = null, picked = null;
 /* what has been read, for the home page; everything there is, for the map on the Learn page.
    Home also needs the unread post that a read one hangs from. It is drawn as unread until it is learned itself. */
 function tree(all) {
-  const hubs = new Map(), node = l => ({ id: l.id, name: l.short || l.title, read: !!st(l.id), strength: strength(l), seen: reviewed(l), rel: l.rel || [] });
+  const hubs = new Map(), node = l => ({ id: l.id, name: l.short || l.title, read: !!st(l.id), strength: strength(l), seen: boldness(l), rel: l.rel || [] });
   for (const l of all ? lessons() : new Set(learned().reverse().map(l => lesson(l.under) || l))) {
     if (lesson(l.under)) continue; // drawn as a leaf of its lesson
     /* a lesson whose parent has no post yet grows straight from the centre */
@@ -315,13 +320,13 @@ function tree(all) {
 function homePage() {
   const L = learned(), nx = nextUp(), n = dueCards().length, T = tree();
   main.innerHTML = `<section class="hero home"><div>
-    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>" + (INTRO.video ? `<button type="button" class="textlink" id="watch">Watch intro</button>` : "")}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
+    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every lesson you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>" + (INTRO.video ? `<button type="button" class="textlink" id="watch">Watch intro</button>` : "")}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
-    ${L.length ? `<p class="key">A branch is light once you've learned the post, and bold once you've reviewed its flashcards. </p>` : ""}</div></section>`;
+    ${L.length ? `<p class="key">A branch is light once you've learned the lesson, and bold once you've got 80% of its flashcards right. </p>` : ""}</div></section>`;
   hangScreen(); if ($("#watch")) $("#watch").onclick = () => opening()?.down(true);
   net?.stop(); net = window.drawNetwork($("#net"), T, { onPick: showPick });
-  if (L.length) $(".key").append([$("#net .none") && "Hollow dots are posts you haven't learned.", $("#net .links path") && "Point at a topic, or tap it, to see its related ones in blue."].filter(Boolean).join(" "));
+  if (L.length) $(".key").append([$("#net .none") && "Hollow dots are lessons you haven't learned.", $("#net .links path") && "Point at a topic, or tap it, to see its related ones in blue."].filter(Boolean).join(" "));
   if (picked && net.has(picked)) showPick(picked); else picked = null;
 }
 /* ---------- the intro video ----------
@@ -440,11 +445,11 @@ function showPick(id) {
   const l = id && lesson(id), box = $("#pick"), go = x => `<button class="link" data-go="${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</button>`; box.hidden = !l; $(".home").classList.toggle("picking", !!l);
   if (!l) return;
   const s = st(id), rel = (l.rel || []).map(lesson).filter(Boolean), up = lesson(l.under) || (!l.hub && hubFor(l.parent));
-  box.innerHTML = `<h2>${esc(l.title)}</h2><p>${up ? `Part of ${go(up)}. ` : l.hub ? "Parent topic. " : ""}${!s ? "Not learned yet" : reviewed(l) === 1 ? "Reviewed" : reviewed(l) ? "Partly reviewed" : "Not reviewed yet"}</p>
+  box.innerHTML = `<h2>${esc(l.title)}</h2><p>${up ? `Part of ${go(up)}. ` : l.hub ? "Parent topic. " : ""}${!s ? "Not learned yet" : boldness(l) === 1 ? "Reviewed" : reviewed(l) ? "Partly reviewed" : "Not reviewed yet"}</p>
     ${parts(l).length ? `<h3>Subtopics</h3><div data-parts="${esc(id)}">${partsHtml(l)}</div>` : ""}
     ${l.hub ? `<h3>Lessons</h3>${insideHtml(l)}` : ""}
     ${rel.length ? `<p>Related: ${rel.map(x => !net.has(x.id) ? `<a href="#lesson-${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</a>` : go(x)).join(", ")}</p>` : ""}
-    <div class="row"><a class="btn" href="#lesson-${esc(id)}">${s ? "Reread" : "Read"} the post</a>${s ? `<a class="textlink" href="#test-cards-${esc(id)}">Flashcards</a>` : ""}</div><button type="button" id="unpick" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+    <div class="row"><a class="btn" href="#lesson-${esc(id)}">${s ? "Reread" : "Read"} the lesson</a>${s ? `<a class="textlink" href="#test-cards-${esc(id)}">Flashcards</a>` : ""}</div><button type="button" id="unpick" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
   box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => net.has(b.dataset.go) ? showPick(b.dataset.go) : location.hash = "lesson-" + b.dataset.go);
   $("#unpick").onclick = () => showPick(null);
 }
@@ -454,7 +459,7 @@ function showPick(id) {
 const partsHtml = l => `<ul class="parts">${parts(l).map(({ name, i, post }) => {
   const mine = job && job.under === l.id && job.part === i, working = mine && !job.error && !job.done, anyJob = job && !job.error && !job.done;
   return `<li class="${post && st(post.id) ? "got" : ""}">${post ? `<a href="#lesson-${esc(post.id)}">${esc(post.title)}</a>${stateHtml(post)}`
-    : `<span>${esc(name)}</span>${working ? `<span class="state next">Writing…</span>` : sample ? `<button class="link" data-part="${i}" data-of="${esc(l.id)}" aria-label="Write a post on ${esc(name)}" ${anyJob ? "disabled" : ""}>Write this post</button>` : `<span class="state soft">Not written yet</span>`}`}${mine && job.error ? `<p class="err">${esc(job.error)}</p>` : working ? `<p class="small">Dendrite is researching and writing this post. It can take a few minutes, so keep this page open.</p>` : ""}</li>`; }).join("")}</ul>`;
+    : `<span>${esc(name)}</span>${working ? `<span class="state next">Writing…</span>` : sample ? `<button class="link" data-part="${i}" data-of="${esc(l.id)}" aria-label="Write a lesson on ${esc(name)}" ${anyJob ? "disabled" : ""}>Write this lesson</button>` : `<span class="state soft">Not written yet</span>`}`}${mine && job.error ? `<p class="err">${esc(job.error)}</p>` : working ? `<p class="small">Dendrite is researching and writing this lesson. It can take a few minutes, so keep this page open.</p>` : ""}</li>`; }).join("")}</ul>`;
 const insideHtml = h => `<ul class="parts">${inside(h).map(l => `<li class="${st(l.id) ? "got" : ""}"><a href="#lesson-${esc(l.id)}">${esc(l.title)}</a>${stateHtml(l)}</li>`).join("")}</ul>`;
 const drawParts = () => document.querySelectorAll("[data-parts]").forEach(d => { const l = lesson(d.dataset.parts); if (l) d.innerHTML = partsHtml(l); });
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-part]"); if (b && !b.disabled) write(lesson(b.dataset.of).subs[+b.dataset.part], b.dataset.of, +b.dataset.part); });
@@ -487,7 +492,7 @@ function learnPage() {
     main.innerHTML = `<section class="hero flat"><div><h1>Learn</h1><p>Small steps, strong connections.</p></div></section>
   <section class="wrap"><div class="headrow"><h2>Your lessons</h2>${viewHtml()}</div><div id="view">${viewNow() === "map" ? mapHtml() : listHtml()}</div></section>
   <section class="wrap" id="more" ${sample ? "" : "hidden"}><h2>Add a topic</h2><p style="margin-top:12px;max-width:66ch">Dendrite ${canSearch ? "searches the web and " : ""}writes a full lesson with flashcards and scenarios.</p>
-    <div id="job" role="status">${jobHtml()}</div>${sample && orphans().length && (!job || job.error || job.done) ? `<p class="note">${esc(orphans().join(", "))} ${orphans().length > 1 ? "have" : "has"} no post yet, so ${orphans().length > 1 ? "they aren't" : "it isn't"} on your network. <button class="link" id="fixHub">Write ${orphans().length > 1 ? "them" : "it"} now</button></p>` : ""}
+    <div id="job" role="status">${jobHtml()}</div>${sample && orphans().length && (!job || job.error || job.done) ? `<p class="note">${esc(orphans().join(", "))} ${orphans().length > 1 ? "have" : "has"} no lesson yet, so ${orphans().length > 1 ? "they aren't" : "it isn't"} on your network. <button class="link" id="fixHub">Write ${orphans().length > 1 ? "them" : "it"} now</button></p>` : ""}
     <form class="ask" id="askForm"><div class="seek"><label class="sr" for="topic">Search topics, or type your own</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="topic" type="search" maxlength="120" autocomplete="off" placeholder="Search topics, or type your own" value="${esc(ls.get("dendrite-topic") || "")}"></div><button id="askBtn">Write the lesson</button></form>
     <ul class="topics" id="topics"></ul></section>`;
   main.querySelectorAll("[data-view]").forEach(b => b.onclick = () => showView(b.dataset.view));
@@ -523,7 +528,7 @@ async function write(topic, under, part, hub) {
   const known = learned().filter(l => !l.under).map(l => l.title).join(", ") || "nothing yet";
   const prompt = `Write one lesson for a personal AI/ML study site. Topic: ${JSON.stringify(up ? `${topic} (part of ${up.title})` : topic)}.${up ? `
 It is a deep dive into one part of a broader lesson the reader may have read. That lesson covers: ${JSON.stringify(up.sections.map(s => s.h))}. Its card on this part: ${JSON.stringify(up.cards[part]?.a || "")}. Go much deeper on this one part and don't repeat the overview.` : ""}${hub ? `
-It is the overview post of a whole area, the parent topic of these lessons: ${JSON.stringify(inside({ parent: hub }).map(l => l.title))}. Explain the area as a whole: the problem it solves, its main ideas, how they fit together and how to choose between them. Don't repeat those lessons.` : ""}
+It is the overview lesson of a whole area, the parent topic of these lessons: ${JSON.stringify(inside({ parent: hub }).map(l => l.title))}. Explain the area as a whole: the problem it solves, its main ideas, how they fit together and how to choose between them. Don't repeat those lessons.` : ""}
 Reader: technical, wants to stay competitive as an AI engineer. Already learned: ${known}.
 Style: plain, warm, precise English. Short sentences. Open with a concrete problem. Expert depth: mechanism, why it works, costs, failure modes, when not to use it. No hype. Only state numbers you are sure of.${canSearch ? " Search the web for the current state of this topic and for the links." : ""}
 Return only JSON of this shape:
@@ -543,7 +548,7 @@ In text you may use **bold** and \`code\` only.`;
     try { await enrich(l); } catch (e) { console.warn("Extras failed", e); }
     job = { topic: l.title, done: l.id, under, part };
   } catch (e) { console.warn(e); job = { topic, under, part, hub, error: e?.message === "shape" ? "The lesson came back incomplete. Try again." : why(e) }; }
-  if (up) { drawParts(); toast(job.error ? `Dendrite couldn't finish “${topic}”` : `Your post on ${job.topic} is ready`); }
+  if (up) { drawParts(); toast(job.error ? `Dendrite couldn't finish “${topic}”` : `Your lesson on ${job.topic} is ready`); }
   else if (location.hash === "#learn") { learnPage(); $("#job").scrollIntoView({ block: "center" }); }
   if (!up && !hub && !job.error && orphans().length) { const first = job; await fillParents(); if (!job.error) { job = first; if (location.hash === "#learn") learnPage(); } }
 }
@@ -600,7 +605,7 @@ function clean(j, topic) {
 /* what to read first, shown until it has been read. A subtopic asks for what its main lesson builds on */
 function firstHtml(l) {
   const need = (l.needs || lesson(l.under)?.needs || []).map(lesson).filter(x => x && !st(x.id)).map(x => `<a href="#lesson-${esc(x.id)}">${esc(x.title)}</a>`);
-  return need.length ? `<p class="first">New to this? Start with ${need.join(" and ")}, which this post builds on.</p>` : "";
+  return need.length ? `<p class="first">New to this? Start with ${need.join(" and ")}, which this lesson builds on.</p>` : "";
 }
 function lessonPage(id) {
   const l = lesson(id);
@@ -660,10 +665,21 @@ function choose(l, own, miss) {
   put("state-" + l.id, s);
 }
 /* the slides sit side by side, and the box moves to the one that is due */
+/* the topic's own piece of the network, beside its quiz and on its flashcards. p: how much of it has grown, g: how much of that is bold */
+const sprig = '<div class="sprig"></div>';
+let sprung = null; // what was drawn last, so that the next drawing grows on from there
+function grow(l, p, g) {
+  const el = $(".sprig"); if (!el) return;
+  const up = lesson(l.under), hub = l.hub ? null : hubFor((up || l).parent), was = sprung?.id === l.id ? sprung : null;
+  window.drawBranch(el, [hub, up].filter(Boolean).map(x => ({ id: x.id, read: !!st(x.id), bold: boldness(x) })), { id: l.id, name: l.short || l.title, p, g }, was);
+  sprung = { id: l.id, p, g };
+}
+const quizGrown = () => Math.min(1, quiz.got.filter(k => k === 0).length / enough(quiz.order.length));
 function drawQuiz(l, box) {
   const Q = quizOf(l), n = quiz.order.length;
   const slide = (qi, at) => { const c = Q[qi]; return `<section class="slide" aria-label="Question ${at + 1} of ${n}"><p class="q">${fmt(c.q)}</p><div class="opts">${quiz.opts[at].map(k => `<button type="button" class="opt" data-at="${at}" data-o="${k}"><span>${fmt(c.o[k])}</span></button>`).join("")}</div><div class="said" role="status"></div></section>`; };
-  box.innerHTML = `<div class="qhead"><h3>Quiz</h3><span class="soft">${enough(n)} of ${n} to pass</span></div><div class="pips" aria-hidden="true">${quiz.order.map(() => "<i></i>").join("")}</div><div class="reel2"><div class="track">${quiz.order.map(slide).join("")}</div></div>`;
+  box.innerHTML = `<div class="qhead"><h3>Quiz</h3><span class="soft">${enough(n)} of ${n} to pass</span></div><div class="pips" aria-hidden="true">${quiz.order.map(() => "<i></i>").join("")}</div><div class="beside"><div class="reel2"><div class="track">${quiz.order.map(slide).join("")}</div></div>${sprig}</div>`;
+  grow(l, quizGrown(), 0);
   const track = box.querySelector(".track"), reel = track.parentNode, S = [...track.children];
   const fit = at => { reel.style.height = S[at].offsetHeight + "px"; };
   const show = at => { S.forEach((x, i) => { x.inert = i !== at; }); track.style.transform = `translateX(${-100 * at}%)`; box.querySelectorAll(".pips i").forEach((p, i) => { p.className = quiz.got[i] === undefined ? i === at ? "now" : "" : quiz.got[i] === 0 ? "hit" : "out"; }); fit(at); };
@@ -679,7 +695,7 @@ function drawQuiz(l, box) {
   };
   track.onclick = e => {
     const b = e.target.closest(".opt"), at = +b?.dataset.at; if (!b || b.disabled || quiz.got[at] !== undefined) return;
-    quiz.got[at] = +b.dataset.o; saveQuiz(); mark(at); show(at); S[at].querySelector(".on").focus({ preventScroll: true });
+    quiz.got[at] = +b.dataset.o; saveQuiz(); mark(at); show(at); grow(l, quizGrown(), 0); S[at].querySelector(".on").focus({ preventScroll: true });
   };
   quiz.got.forEach((_, i) => mark(i));
   const at = Math.max(0, quiz.got.length - (quiz.got.length === n ? 1 : 0)); track.style.transition = "none"; show(at); track.offsetWidth; track.style.transition = "";
@@ -692,14 +708,14 @@ function finish(l, again) {
   const open = !Q.length ? false : d ? false : quiz && (!s || again || quiz.got.length);
   if (open) return drawQuiz(l, box);
   if (!s) {
-    box.innerHTML = !Q.length ? `<h3>That's the whole post</h3><p class="row"><button type="button" id="mark">Finish</button></p>`
-      : `<h3>${d.ok} of ${d.n} right</h3><p>You need ${enough(d.n)} to pass. Look again at:</p><ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}</li>`).join("")}</ul><p class="row"><button type="button" id="retry">Try again</button></p>`;
+    box.innerHTML = !Q.length ? `<h3>That's the whole lesson</h3><p class="row"><button type="button" id="mark">Finish</button></p>`
+      : `<div class="beside"><div><h3>${d.ok} of ${d.n} right</h3><p>You need ${enough(d.n)} to pass. Look again at:</p><ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}</li>`).join("")}</ul><p class="row"><button type="button" id="retry">Try again</button></p></div>${sprig}</div>`;
     if ($("#mark")) $("#mark").onclick = () => { learn(l); finish(l); askToLogin(); };
   } else {
-    box.innerHTML = `<h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${reviewed(l) ? `Next flashcards for this post: ${when(deckOf(l).map(c => c.s.due).sort()[0])}.` : "Its flashcards are open. Your first review turns this branch bold."}</p>
+    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${reviewed(l) ? `Next flashcards for this lesson: ${when(deckOf(l).map(c => c.s.due).sort()[0])}.` : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
       ${missed.length ? `<ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}<br><span class="soft">${fmt(Q[i].a || Q[i].o[0])}</span></li>`).join("")}</ul>` : ""}
       ${data[K]?.text ? `<label for="recall">In my own words</label><textarea id="recall" rows="3" maxlength="3000">${esc(data[K].text)}</textarea>` : ""}
-      <p class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}${Q.length ? `<button type="button" class="textlink" id="retry">${went(l.id)?.quiz ? "Retake the quiz" : "Take the quiz"}</button>` : ""}<button type="button" class="textlink" id="unmark">Mark as unlearned</button></p>`;
+      <p class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}${Q.length ? `<button type="button" class="textlink" id="retry">${went(l.id)?.quiz ? "Retake the quiz" : "Take the quiz"}</button>` : ""}<button type="button" class="textlink" id="unmark">Mark as unlearned</button></p></div>${sprig}</div>`;
     $("#unmark").onclick = async () => { runFlush(); if (await sureUnlearn(l) && box.isConnected) { unlearn(l); quiz = null; tab.set(QUIZ, null); finish(l); box.scrollIntoView({ block: "center" }); } };
     const wrote = $("#recall"); // sentences from before there was a quiz can still be read and changed
     if (wrote) {
@@ -707,6 +723,7 @@ function finish(l, again) {
       wrote.oninput = () => flush.add(save); wrote.onchange = save;
     }
   }
+  if (Q.length) grow(l, s ? 1 : quizGrown(), boldness(l));
   if ($("#retry")) $("#retry").onclick = () => { runFlush(); finish(l, true); box.scrollIntoView({ block: "center" }); box.querySelector(".opt")?.focus({ preventScroll: true }); };
 }
 /* opened as soon as the page shows, read once its end has been on screen */
@@ -749,7 +766,7 @@ function paint(id) {
     }
   }
   const L = items.map(m => ({ m, at: locate(text, m) })).sort((a, b) => a.at - b.at);
-  $("#noted").innerHTML = L.length ? `<details ${notedOpen ? "open" : ""}><summary>My highlights (${L.length})</summary><ul>${L.map(({ m, at }) => `<li><button type="button" class="link" data-jump="${esc(m.id)}" ${at < 0 ? "disabled" : ""}>${esc(brief(m.show || m.q))}</button>${m.note ? `<p>${esc(m.note)}</p>` : ""}${at < 0 ? `<p class="soft">These words are no longer in the post. <button type="button" class="link" data-forget="${esc(m.id)}">Remove</button></p>` : ""}</li>`).join("")}</ul></details>` : "";
+  $("#noted").innerHTML = L.length ? `<details ${notedOpen ? "open" : ""}><summary>My highlights (${L.length})</summary><ul>${L.map(({ m, at }) => `<li><button type="button" class="link" data-jump="${esc(m.id)}" ${at < 0 ? "disabled" : ""}>${esc(brief(m.show || m.q))}</button>${m.note ? `<p>${esc(m.note)}</p>` : ""}${at < 0 ? `<p class="soft">These words are no longer in the lesson. <button type="button" class="link" data-forget="${esc(m.id)}">Remove</button></p>` : ""}</li>`).join("")}</ul></details>` : "";
 }
 let notedOpen = false;
 const brief = t => t.length > 140 ? t.slice(0, 140) + "…" : t;
@@ -825,13 +842,13 @@ addEventListener("resize", () => { tip.hidden = true; });
 let find = "";
 function dictPage() {
   const L = learned().sort((a, b) => a.title.localeCompare(b.title));
-  main.innerHTML = `<section class="hero flat"><div><h1>Dictionary</h1><p>${L.length ? `${plural(L.length, "topic")} you've learned so far.` : "Every topic you learn is added here."}</p></div></section><section class="wrap">${L.length ? `<div class="seek"><label class="sr" for="find">Search your topics</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="find" type="search" autocomplete="off" placeholder="Search your topics" value="${esc(find)}"></div><div id="terms" style="margin-top:12px"></div>` : `<div class="empty">${smallNeuron()}<h2>No entries yet</h2><p>Read your first lesson and pass the quiz at the end. A short summary will appear here, with a link back to the full post.</p><a class="btn" href="#lesson-${esc(nextUp()?.id || "attention")}">Read the first lesson</a></div>`}</section>`;
+  main.innerHTML = `<section class="hero flat"><div><h1>Dictionary</h1><p>${L.length ? `${plural(L.length, "topic")} you've learned so far.` : "Every topic you learn is added here."}</p></div></section><section class="wrap">${L.length ? `<div class="seek"><label class="sr" for="find">Search your topics</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="find" type="search" autocomplete="off" placeholder="Search your topics" value="${esc(find)}"></div><div id="terms" style="margin-top:12px"></div>` : `<div class="empty">${smallNeuron()}<h2>No entries yet</h2><p>Read your first lesson and pass the quiz at the end. A short summary will appear here, with a link back to the full lesson.</p><a class="btn" href="#lesson-${esc(nextUp()?.id || "attention")}">Read the first lesson</a></div>`}</section>`;
   if (!L.length) return;
   const draw = () => {
     /* names first: every word typed must start a word in the topic's name. Only when no name fits does it look inside the summaries. */
     const words = t => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), Q = words(find), has = t => { const W = words(t); return Q.every(q => W.some(w => w.startsWith(q))); };
     const named = L.filter(l => has([l.title, l.short, l.id, words(l.title.split(":")[0]).map(w => w[0]).join("")].join(" "))), hits = named.length ? named : L.filter(l => has(l.summary));
-    $("#terms").innerHTML = (named.length || !hits.length ? "" : `<p class="soft" style="padding:16px 0 0">No topic has that name. It's mentioned in:</p>`) + hits.map(l => `<div class="term"><div><h3>${esc(l.title)}</h3><span class="small soft">Learned ${pretty(st(l.id).on)}</span></div><div><p>${esc(l.summary)}</p><a href="#lesson-${esc(l.id)}">Read the full post</a></div><details class="dots"><summary aria-label="More for ${esc(l.title)}" title="More"><span aria-hidden="true">⋯</span></summary><button type="button" data-unlearn="${esc(l.id)}">Mark as unlearned</button></details></div>`).join("") || `<p style="padding:24px 0">Nothing in your dictionary matches that search.</p>`;
+    $("#terms").innerHTML = (named.length || !hits.length ? "" : `<p class="soft" style="padding:16px 0 0">No topic has that name. It's mentioned in:</p>`) + hits.map(l => `<div class="term"><div><h3>${esc(l.title)}</h3><span class="small soft">Learned ${pretty(st(l.id).on)}</span></div><div><p>${esc(l.summary)}</p><a href="#lesson-${esc(l.id)}">Read the full lesson</a></div><details class="dots"><summary aria-label="More for ${esc(l.title)}" title="More"><span aria-hidden="true">⋯</span></summary><button type="button" data-unlearn="${esc(l.id)}">Mark as unlearned</button></details></div>`).join("") || `<p style="padding:24px 0">Nothing in your dictionary matches that search.</p>`;
   };
   $("#find").oninput = e => { find = e.target.value; draw(); };
   $("#terms").onclick = async e => {
@@ -970,7 +987,7 @@ const testHead = (h, p) => `<section class="hero flat"><div><h1>${h}</h1><p>${p}
 const mode = (h, p, note, href, label) => `<div class="mode lift"><h2>${h}</h2><p>${p}</p>${note ? `<p><strong>${note}</strong></p>` : ""}<div class="row"><a class="btn" href="#${href}">${label}</a></div></div>`;
 function testPage() {
   const L = learned();
-  main.innerHTML = testHead("Test yourself", L.length ? "Questions come only from posts you've learned." : "Tests unlock once you've learned a topic.") + `<section class="wrap">${!L.length ? `<div class="empty">${smallNeuron()}<h2>Nothing to test yet</h2><p>Learn your first topic and its flashcards and scenarios will be waiting here.</p><a class="btn" href="#lesson-${esc(nextUp()?.id || "attention")}">Read the first lesson</a></div>`
+  main.innerHTML = testHead("Test yourself", L.length ? "Questions come only from lessons you've learned." : "Tests unlock once you've learned a topic.") + `<section class="wrap">${!L.length ? `<div class="empty">${smallNeuron()}<h2>Nothing to test yet</h2><p>Learn your first topic and its flashcards and scenarios will be waiting here.</p><a class="btn" href="#lesson-${esc(nextUp()?.id || "attention")}">Read the first lesson</a></div>`
     : `<div class="split">${mode("Flashcards", "Type a short answer or pick from four tricky options.", "", "test-flashcards", "Open flashcards")}${mode("Real-life scenarios", "Someone brings you a problem. Say what you'd do, then see how you did and a model answer.", "", "test-real", "Open scenarios")}</div>`}</section>`;
 }
 /* one mixed round over everything learned, a list of single topics beside it, and past answers below */
@@ -981,7 +998,7 @@ function flashHub() {
     <div class="one"><h2 id="oneT">One topic</h2><ul class="scroller" tabindex="0" aria-labelledby="oneT">${L.map(l => { const mine = C.filter(c => c.l.id === l.id), n = mine.filter(ready).length; return `<li><a href="#test-cards-${esc(l.id)}"><span>${esc(l.title)}</span><span class="small">${n ? `${n} ready` : when(mine.map(c => c.s.due).sort()[0])}</span></a></li>`; }).join("")}</ul></div></div>
     ${mode("Past answers", "Every topic you've reviewed, with the questions, your answers and the right ones. You can repeat any topic.", P.length ? `${plural(P.length, "topic")} reviewed` : "Nothing reviewed yet", "test-past", "See past answers")}</div></section>`;
 }
-const lockedPage = l => { main.innerHTML = testHead("Flashcards", "They open once you've learned the post.") + `<section class="wrap"><div class="empty">${smallNeuron()}<h2>${esc(l.short || l.title)} isn't learned yet</h2><p>Read the post and pass the quiz at the end.</p><a class="btn" href="#lesson-${esc(l.id)}">Read the post</a></div></section>`; };
+const lockedPage = l => { main.innerHTML = testHead("Flashcards", "They open once you've learned the lesson.") + `<section class="wrap"><div class="empty">${smallNeuron()}<h2>${esc(l.short || l.title)} isn't learned yet</h2><p>Read the lesson and pass the quiz at the end.</p><a class="btn" href="#lesson-${esc(l.id)}">Read the lesson</a></div></section>`; };
 function sceneHub() {
   const n = learned().reduce((a, l) => a + l.scenarios.length, 0), T = tries().length;
   main.innerHTML = testHead("Real-life scenarios", "Start a new one, or look back at what you answered.") + `<section class="wrap"><div class="stack">
@@ -1000,7 +1017,7 @@ function pastCards() {
       return `<details ${openTopic === l.id || L.length === 1 ? "open" : ""}><summary><span><strong>${esc(l.title)}</strong>${up ? `<span class="soft small"> Part of ${esc(up.short || up.title)}</span>` : ""}</span><span class="state">${got.length ? `${got.filter(h => h.r === 2).length} of ${got.length} right` : `${n} reviewed`}</span></summary>
       <p class="small soft">${got.length ? `Last answered ${stamp(Math.max(...got.map(h => h.at)))}. ` : ""}${n < rows.length ? `${plural(rows.length - n, "question")} not answered yet.` : ""}</p>
       <ol>${rows.filter(x => x.done).map(({ c, h }) => `<li class="g${h ? h.r : ""}"><h3>${fmt(c.q)}</h3>${h ? `<p class="verdict v${h.r}">${h.by === "none" ? "◐ Compare it yourself" : ["✗ Not right", "◐ Partly right", "✓ Right"][h.r]}${h.n > 1 ? `<span class="soft"> Right ${h.ok} of ${h.n} times</span>` : ""}</p><p><strong>Your answer:</strong> ${esc(h.ans || "I don't know")}</p>` : `<p class="soft">Reviewed before answers were kept here.</p>`}<p><strong>Right answer:</strong> ${fmt(typeof c.i === "string" ? c.o[0] : c.a)}</p></li>`).join("")}</ol>
-      <div class="row"><a class="btn" href="#test-repeat-${esc(l.id)}">Repeat these flashcards</a><a class="textlink" href="#lesson-${esc(l.id)}">Read the post</a></div><p class="small soft" style="margin:10px 0 0">Repeating is extra practice. It doesn't change your network or your review dates.</p></details>`; }).join("")}</div>`}</section>`;
+      <div class="row"><a class="btn" href="#test-repeat-${esc(l.id)}">Repeat these flashcards</a><a class="textlink" href="#lesson-${esc(l.id)}">Read the lesson</a></div><p class="small soft" style="margin:10px 0 0">Repeating is extra practice. It doesn't change your network or your review dates.</p></details>`; }).join("")}</div>`}</section>`;
   openTopic = null;
 }
 function pastScenarios() {
@@ -1070,13 +1087,15 @@ function cardPage() {
     ? `<div class="tiles">${n.opts.map((o, k) => { const right = o === c.o[0], mine = o === n.picked; return `<button class="tile t${k} ${n.open ? right ? "right" : mine ? "miss" : "dim" : ""}" data-k="${k}" ${n.open ? "disabled" : ""}><span aria-hidden="true">${n.open && right ? "✓" : n.open && mine ? "✗" : SHAPES[k]}</span><span>${esc(o)}${n.open && right ? '<span class="sr"> (right answer)</span>' : n.open && mine ? '<span class="sr"> (your answer)</span>' : ""}</span></button>`; }).join("")}</div>`
     : n.open ? (n.text ? `<p style="margin:0"><strong>You wrote:</strong> ${esc(n.text)}</p>` : "")
     : `<form id="typed"><label for="say">Your answer</label><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="A few words or keywords is enough"></textarea><p class="row" style="margin-top:12px"><button>Check</button><button type="button" class="quiet" id="dunno">I don't know</button></p></form>`;
+  const low = n.open && matchMedia("(max-width:820px)").matches; // on a phone the card has scrolled away by then, so the branch grows beside the mark
   const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(day(nextGap(c, v.r)))}.` : "";
   main.innerHTML = `<div class="narrow"><div class="row" style="margin-bottom:10px"><span>Card ${d.i + 1} of ${d.list.length}${d.practice || c.extra ? " · Extra practice" : ""}${c.retry ? " · Second try" : ""}</span></div><div class="bar"><i style="width:${100 * d.i / d.list.length}%"></i></div>
-  <div class="card"><p class="from">${esc(c.l.title)}</p><p class="q">${fmt(c.q)}</p></div>
+  <div class="card"><p class="from">${esc(c.l.title)}</p><p class="q">${fmt(c.q)}</p>${low ? "" : sprig}</div>
   ${ask}
-  ${n.open ? `<div class="note" role="status"><h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}${next}</p></div>
+  ${n.open ? `<div class="note" role="status">${low ? sprig : ""}<h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}${next}</p></div>
   <div class="row"><button id="nextC">Next card</button>${n.skipped ? "" : n.mode === "pick" ? (v.r === 2 ? `<button class="quiet" data-set="1">I guessed</button>` : "") : n.waiting ? "" : (v.by === "none" ? [2, 0] : [2, 1, 0].filter(x => x !== v.r)).map(x => `<button class="quiet" data-set="${x}">${v.by === "none" ? x ? "I had it right" : "I missed it" : ["Mark wrong", "Mark partly right", "Mark right"][x]}</button>`).join("")}<a href="#lesson-${esc(c.l.id)}" style="padding:10px">Reread the lesson</a></div>`
     : n.mode === "pick" ? `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button></p>` : ""}</div>`;
+  grow(c.l, 1, boldness(c.l));
   main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => pick(+b.dataset.k));
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { n.waiting = false; settle(+b.dataset.set, "me"); });
   if ($("#dunno")) $("#dunno").onclick = () => { n.skipped = true; settle(0, "me"); };
@@ -1138,8 +1157,8 @@ function deckDone() {
   const reread = weak.filter(x => x !== l).slice(0, 4), more1 = more ? `<button id="again">Review ${Math.min(10, left)} more</button>` : d.practice ? `<button id="again">Practise again</button>` : "";
   main.innerHTML = `<div class="narrow over"><h1>${done ? "Session done" : "Nothing due"}</h1>
     ${done ? scoreHtml(n(2), n(1), n(0)) : ""}
-    <p class="soft">${done ? d.practice ? "This was extra practice, so your network and review dates stay the same." : l ? `${esc(l.short || l.title)} is now bold in your network.` : n(0) ? "Missed cards come back tomorrow." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
-    <div class="row onward">${more1}<a class="textlink" href="#test-past">See answers</a>${l ? `<a class="textlink" href="#lesson-${esc(l.id)}">Read the post</a>` : ""}<a class="textlink" href="#test-flashcards">All flashcards</a></div></div>`;
+    <p class="soft">${done ? d.practice ? "This was extra practice, so your network and review dates stay the same." : l ? `${esc(l.short || l.title)} ${boldness(l) === 1 ? "is bold in your network" : "gets bolder in your network with every card you get right"}.` : n(0) ? "Missed cards come back tomorrow." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
+    <div class="row onward">${more1}<a class="textlink" href="#test-past">See answers</a>${l ? `<a class="textlink" href="#lesson-${esc(l.id)}">Read the lesson</a>` : ""}<a class="textlink" href="#test-flashcards">All flashcards</a></div></div>`;
   if ($("#again")) $("#again").onclick = () => more ? startDeck() : startDeck(d.topic, true);
 }
 addEventListener("keydown", e => {
@@ -1362,7 +1381,7 @@ function wireKey(done) {
   };
 }
 function keyPage() {
-  doorway(`<h1>Have an AI key?</h1><p>It's optional. With a key, AI marks your typed answers by meaning, searches arXiv and writes new posts. Everything else works without one.</p>${keyForm()}<button type="button" class="textlink" id="skipKey">Skip for now</button>`);
+  doorway(`<h1>Have an AI key?</h1><p>It's optional. With a key, AI marks your typed answers by meaning, searches arXiv and writes new lessons. Everything else works without one.</p>${keyForm()}<button type="button" class="textlink" id="skipKey">Skip for now</button>`);
   const done = () => { ls.set("dendrite-key-asked", 1); if (backend) put("profile", { ...data.profile, keyAsked: 1 }); onward(); }; // asked once per account, not at every log-in
   $("#skipKey").onclick = () => { if (inClaude) { ls.set(DEMOKEY, "none"); chooseAI(); } done(); }; wireKey(t => { done(); toast(t); });
   return "key";
@@ -1390,7 +1409,7 @@ function accountFrame(on, inner) {
     <section class="wrap account"><nav class="tabs" aria-label="Account">${T.map(([id, h, t]) => `<a href="#${h}" ${id === on ? 'aria-current="page"' : ""}>${IC[id]}${t}</a>`).join("")}</nav>${inner}</section>`;
 }
 const setting = (ic, title, body, act = "") => `<div class="set">${IC[ic]}<div><h2>${title}</h2>${body}</div>${act}</div>`;
-const GAINS = "With your own AI key, Dendrite can write a post on any topic you choose, mark your answers by meaning, create new scenarios and search all of arXiv. Everything else works without one.";
+const GAINS = "With your own AI key, Dendrite can write a lesson on any topic you choose, mark your answers by meaning, create new scenarios and search all of arXiv. Everything else works without one.";
 function settingsPage(renaming) {
   const p = person(), k = ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false, on = aiOn();
   accountFrame("settings", `<div class="sets">
@@ -1470,12 +1489,12 @@ function statsPage() {
   const Q = lessons().map(l => ({ l, q: went(l.id)?.quiz })).filter(x => x.q).sort((a, b) => b.q.at - a.q.at).map(({ l, q }) => ({ l, best: q.best, n: q.n }));
   const S = stats(), n = learned().length, P = S.points, last = P.at(-1), max = S.top[0]?.[1];
   const fig = (ic, big, small) => `<li>${IC[ic]}<strong>${big}</strong><span>${small}</span></li>`, say = p => `${p.t}: ${p.v}% right`;
-  accountFrame("stats", `<ul class="figs">${fig("time", S.time ? `<button type="button" id="timeBtn" aria-haspopup="dialog" aria-label="${span(S.time)}, see it by topic">${span(S.time)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>` : span(0), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "post learned" : "posts learned")}</ul>
+  accountFrame("stats", `<ul class="figs">${fig("time", S.time ? `<button type="button" id="timeBtn" aria-haspopup="dialog" aria-label="${span(S.time)}, see it by topic">${span(S.time)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>` : span(0), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "lesson learned" : "lessons learned")}</ul>
     <div class="twin"><section><h2>Are you improving?</h2>${P.length > 1 ? `<p id="readout" class="soft">${esc(say(last))}</p>${lineChart(P)}` : `<p class="soft">Each point is ${SET} flashcard answers. ${S.more} more and you can compare two.</p>`}</section>
     <section><h2>Where your time goes</h2>${S.top.length ? `<ol class="bars">${S.top.map(([l, s]) => `<li><a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a><span class="soft">${span(s)}</span><i style="width:${Math.max(2, 100 * s / max).toFixed(1)}%"></i></li>`).join("")}</ol>` : `<p class="soft">Your top topics show here once you've read or practised for a minute.</p>`}</section></div>
-    ${Q.length ? `<section class="again"><h2>In-post quizzes</h2>
-      <ul class="scroller" tabindex="0" aria-label="In-post quizzes">${Q.map(({ l, best, n }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${best}%${best < PASS ? ", not passed yet" : ""}${n > 1 ? ` · best of ${n}` : ""}</span></a></li>`).join("")}</ul></section>` : ""}
-    ${S.weak.length ? `<section class="again"><h2>Worth another look</h2><p class="soft">Posts where fewer than 70% of your flashcard answers were right, lowest first.</p>
+    ${Q.length ? `<section class="again"><h2>In-lesson quizzes</h2>
+      <ul class="scroller" tabindex="0" aria-label="In-lesson quizzes">${Q.map(({ l, best, n }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${best}%${best < PASS ? ", not passed yet" : ""}${n > 1 ? ` · best of ${n}` : ""}</span></a></li>`).join("")}</ul></section>` : ""}
+    ${S.weak.length ? `<section class="again"><h2>Worth another look</h2><p class="soft">Lessons where fewer than 70% of your flashcard answers were right, lowest first.</p>
       <ul class="scroller" tabindex="0" aria-label="Worth another look">${S.weak.map(({ l, n, ok }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${ok} of ${n} right</span></a></li>`).join("")}</ul></section>` : ""}`);
   if ($("#timeBtn")) $("#timeBtn").onclick = () => timeSheet(S);
   main.querySelectorAll("[data-pt]").forEach(r => { const on = () => { $("#readout").textContent = say(P[+r.dataset.pt]); main.querySelectorAll(".line circle").forEach((c, i) => c.classList.toggle("on", i === +r.dataset.pt)); }; r.onpointerenter = on; r.onclick = on; });

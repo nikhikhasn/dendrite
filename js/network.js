@@ -1,7 +1,7 @@
 /* The picture on the home page and in the map on the Learn page: a neuron that grows into a network.
    centre > parent topics > lessons > the posts under a lesson, plus blue links between related lessons.
-   Home draws what has been read and the posts it hangs from; the map draws everything. Unread dots are hollow. seen (0 to 1) is how much of it has been
-   reviewed: at 0 it is thin and pale. strength (0 to 1) makes a branch bolder.
+   Home draws what has been read and the posts it hangs from; the map draws everything. Unread dots are hollow. seen (0 to 1) is how bold
+   it is: at 0 it is thin and pale. strength (0 to 1) makes a branch bolder.
    drawNetwork(svg, tree, { onPick, open }) where open means that a click leaves the page, and tree is
    { hubs: [{ id, name, strength, seen, rel, lessons: [{ id, name, strength, seen, rel, kids: [{ id, name, strength, seen, rel }] }] }] } */
 {
@@ -54,6 +54,35 @@ function layout(tree, aspect) {
   }
 }
 
+/* one topic by itself: the cell, the branches the topic hangs from, and its own branch, of which p (0 to 1) has grown and
+   g (0 to 1) is bold. from: the p and g to start from. ups: [{ id, read, bold }], from the centre outwards */
+window.drawBranch = (el, ups, top, from) => {
+  const S = [], dots = [], flat = matchMedia("(max-width:820px)").matches, P = [[0, 0]];
+  const seg = (a, ang, len, w, r, o) => { const t = ang + (r() - .5) * .3, b = { x: a.x + Math.cos(t) * len, y: a.y + Math.sin(t) * len }, k = (r() - .5) * len * .3; P.push([b.x, b.y]); S.push({ ...o, w, d: `M${f(a.x)} ${f(a.y)}Q${f((a.x + b.x) / 2 - Math.sin(t) * k)} ${f((a.y + b.y) / 2 + Math.cos(t) * k)} ${f(b.x)} ${f(b.y)}` }); return { b, t }; };
+  const twig = (a, ang, len, w, n, r, o, at) => { if (!n) return; const { b, t } = seg(a, ang, len, w, r, { ...o, a: at, b: at + len }); twig(b, t + .28 + r() * .3, len * .78, w * .68, n - 1, r, o, at + len); twig(b, t - .28 - r() * .3, len * .74, w * .64, n - 1, r, o, at + len); };
+  let at = { x: 0, y: 0 }, ang = -Math.PI / 2;
+  ups.forEach((u, i) => {
+    const r = rng(hash(u.id)), o = { p: 1, g: u.bold, cls: u.read ? "" : "un" }, s = seg(at, ang + (i % 2 ? -.35 : .35), 62, 6 - i, r, { ...o, a: 0, b: 1 });
+    dots.push({ ...s.b, r: 6 - i, cls: u.read ? "" : "un", g: u.bold, p: 1 }); at = s.b;
+  });
+  const r = rng(hash(top.id)), own = { own: true }, s = seg(at, ang, 40, 5, r, { ...own, a: 0, b: 40 });
+  dots.push({ ...s.b, r: 6, own: true, at: 40 });
+  for (const t of [-.62, .02, .62]) twig(s.b, s.t + t, 40, 3.2, 4, r, own, 40);
+  const far = Math.max(...S.filter(x => x.own).map(x => x.b)), reach = q => q ** .75 * far, part = (x, q) => Math.max(0, Math.min(1, (reach(q) - x.a) / (x.b - x.a)));
+  const X = P.map(p => p[0]), Y = P.map(p => p[1]), x1 = Math.min(...X, -22) - 6, y1 = Math.min(...Y) - 6, w = Math.max(...X, 22) + 6 - x1, h = 30 - y1;
+  let stubs = ""; for (let i = 0; i < 7; i++) { const t = i * .9 + .3, d = 20 + i * 5 % 9; stubs += limb({ x: Math.cos(t) * 8, y: Math.sin(t) * 8 }, { x: Math.cos(t) * d, y: Math.sin(t) * d }, 5, .8, "s" + i).d; }
+  const line = (x, bold) => `<path class="${bold ? "b" : x.cls || ""}" pathLength="1" d="${x.d}" style="stroke-width:${f(bold ? x.w * 1.9 + .6 : x.w * .8)}px"/>`;
+  el.innerHTML = `<svg viewBox="${(flat ? [-30, x1, h, w] : [x1, y1, w, h]).map(f).join(" ")}" role="img"><g${flat ? ' transform="rotate(90)"' : ""}>${S.map(x => line(x)).join("")}${S.map(x => line(x, true)).join("")}${dots.map(d => `<circle class="${d.cls || ""}" cx="${f(d.x)}" cy="${f(d.y)}" r="${d.r}"/>`).join("")}<path class="cell" d="${stubs}${soma({ x: 0, y: 0 }, 13, "root")}"/></g></svg><p>${esc(top.name)}</p>`;
+  const svg = el.firstChild, L = [...svg.querySelectorAll("[pathLength]")], C = [...svg.querySelectorAll("circle")];
+  const set = (p, g) => {
+    [...S, ...S].forEach((x, i) => { const q = i < S.length ? x.own ? part(x, p) : 1 : x.own ? Math.min(part(x, g), part(x, p)) : x.g; L[i].style.strokeDashoffset = 1 - q; L[i].style.opacity = q ? 1 : 0; });
+    dots.forEach((d, i) => { const q = d.own ? g : d.g; C[i].classList.toggle("b", d.own ? reach(q) >= d.at : q >= 1); C[i].style.transform = `scale(${d.own && reach(p) < d.at ? 0 : 1})`; });
+    svg.setAttribute("aria-label", `${top.name}: ${g ? `${Math.round(g * 100)}% bold` : `${Math.round(p * 100)}% grown`}`);
+  };
+  if (from && (from.p !== top.p || from.g !== top.g)) { el.classList.add("still"); set(from.p, from.g); svg.getBoundingClientRect(); el.classList.remove("still"); }
+  set(top.p, top.g);
+};
+
 window.drawNetwork = (svg, tree, { onPick, open }) => {
   const O = { x: 0, y: 0 }, tops = tree.hubs.filter(h => !h.bare), lessons = tree.hubs.flatMap(h => h.lessons.map(l => Object.assign(l, { top: h }))), kids = lessons.flatMap(l => l.kids.map(k => Object.assign(k, { up: l }))), nodes = [...tops, ...lessons, ...kids], find = id => nodes.find(l => l.id === id);
   let v = { s: 1, x: 0, y: 0 }, fitS = 1, W = 1, H = 1, sel = null, over = null, frame = 0;
@@ -61,7 +90,10 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
   const world = svg.querySelector(".world"), names = svg.querySelector(".names");
 
   function body() {
-    let solid = "", pale = "", faint = "", links = "", dots = ""; const add = (n, d) => { if (n.seen) solid += d; else if (n.read) pale += d; else faint += d; }, dot = (n, r) => { dots += `<path class="dot ${n.seen ? "full" : n.read ? "half" : "none"}" data-dot="${esc(n.id)}" d="${soma(n.p, r, n.id)}"/>`; };
+    let solid = "", pale = "", faint = "", partly = "", links = "", dots = "";
+    /* between learned and bold, the shade is in between too */
+    const shade = n => n.seen > 0 && n.seen < 1 ? ` style="fill:color-mix(in srgb,var(--on) ${Math.round(50 + 40 * n.seen)}%,var(--stain))"` : "", mid = (n, a, b) => a + (b - a) * n.seen;
+    const add = (n, d) => { if (shade(n)) partly += `<path d="${d}"${shade(n)}/>`; else if (n.seen) solid += d; else if (n.read) pale += d; else faint += d; }, dot = (n, r) => { dots += `<path class="dot ${n.seen ? "full" : n.read ? "half" : "none"}"${shade(n)} data-dot="${esc(n.id)}" d="${soma(n.p, r, n.id)}"/>`; };
     const seen = new Set();
     for (const l of nodes) for (const id of l.rel) {
       const m = find(id), key = [l.id, id].sort().join();
@@ -73,19 +105,19 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     for (let i = 0; i < 9; i++) { const t = i * .7 + .2, d = 50 + (i * 37 % 17); solid += limb({ x: Math.cos(t) * 20, y: Math.sin(t) * 20 }, { x: Math.cos(t) * d, y: Math.sin(t) * d }, 9, 1, "stub" + i).d; }
     for (const h of tree.hubs) {
       if (!h.bare) {
-        const n = h.lessons.length, g = h.strength, on = h.seen, b = limb(O, h.p, on ? 10 + Math.min(6, n) + g * 14 : 3, on ? 5 + g * 5 : 1.8, h.name, .1);
-        add(h, b.d + (on ? shoots(b.mid, h.name, 1 + n, 24) : "")); dot(h, on ? 10 + Math.min(4, n) + g * 6 : h.read && open ? 11 : 7.5);
+        const n = h.lessons.length, g = h.strength, on = h.seen, b = limb(O, h.p, mid(h, 3, 10 + Math.min(6, n) + g * 14), mid(h, 1.8, 5 + g * 5), h.name, .1);
+        add(h, b.d + (on ? shoots(b.mid, h.name, 1 + n, 24) : "")); dot(h, mid(h, h.read && open ? 11 : 7.5, 10 + Math.min(4, n) + g * 6));
       }
       for (const l of h.lessons) {
-        const on = l.seen, e = limb(h.bare ? O : h.p, l.p, on ? 7 + l.strength * 14 : 2.5, on ? 3.2 + l.strength * 7 : 1.5, l.id);
-        add(l, e.d + (on ? shoots(e.mid, l.id, 1 + Math.round(l.strength * 3), 20) : "")); dot(l, on ? 10 + l.strength * 11 : open && l.read ? 10 : 6);
+        const on = l.seen, e = limb(h.bare ? O : h.p, l.p, mid(l, 2.5, 7 + l.strength * 14), mid(l, 1.5, 3.2 + l.strength * 7), l.id);
+        add(l, e.d + (on ? shoots(e.mid, l.id, 1 + Math.round(l.strength * 3), 20) : "")); dot(l, mid(l, open && l.read ? 10 : 6, 10 + l.strength * 11));
         for (const u of l.kids) {
-          const t = limb(l.p, u.p, u.seen ? 5.5 + u.strength * 11 : 2, u.seen ? 2.2 + u.strength * 4 : 1.1, u.id, .16);
-          add(u, t.d + (u.seen ? shoots(t.mid, u.id, 1 + Math.round(u.strength * 2), 13) : "")); dot(u, u.seen ? 6.5 + u.strength * 6 : open && u.read ? 7.5 : 4.5);
+          const t = limb(l.p, u.p, mid(u, 2, 5.5 + u.strength * 11), mid(u, 1.1, 2.2 + u.strength * 4), u.id, .16);
+          add(u, t.d + (u.seen ? shoots(t.mid, u.id, 1 + Math.round(u.strength * 2), 13) : "")); dot(u, mid(u, open && u.read ? 7.5 : 4.5, 6.5 + u.strength * 6));
         }
       }
     }
-    world.innerHTML = `<g class="links">${links}</g>${[["faint", faint], ["pale", pale], ["solid", solid + soma(O, 31, "root")]].map(([k, d]) => `<g class="${k}">${d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join("")}</g>`).join("")}<circle class="core" cx="3" cy="-2" r="9"/>${dots}`
+    world.innerHTML = `<g class="links">${links}</g>${[["faint", faint], ["pale", pale], ["solid", solid + soma(O, 31, "root")]].map(([k, d]) => `<g class="${k}">${d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join("")}</g>`).join("")}<g>${partly}</g><circle class="core" cx="3" cy="-2" r="9"/>${dots}`
       + tops.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="32" data-id="${esc(l.id)}"/>`).join("") + lessons.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="30" data-id="${esc(l.id)}"/>`).join("") + kids.map(u => `<circle class="hit" cx="${f(u.p.x)}" cy="${f(u.p.y)}" r="20" data-id="${esc(u.id)}"/>`).join("");
   }
   /* names keep one size at any zoom, except a little smaller when the map is zoomed out past the whole network.

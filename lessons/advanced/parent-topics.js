@@ -119,7 +119,7 @@ first = hits.index(True) + 1 if any(hits) else None
 print(precision, recall, 1 / first)      # 0.4 0.5 0.5` },
     { h: "What to index", p: [
       "Search returns the units you stored. If you store whole 40-page manuals, you get back whole manuals. If you store single sentences, you lose what “it” refers to. A section with its heading is a good starting point.",
-      "Store facts about each piece as well: date, product, language, and who may see it. A filter on date would have saved the support bot at the top of this post. And permissions must be applied **before** results reach a model, because a model can't be trusted to keep a secret it has read."] },
+      "Store facts about each piece as well: date, product, language, and who may see it. A filter on date would have saved the support bot at the top of this lesson. And permissions must be applied **before** results reach a model, because a model can't be trusted to keep a secret it has read."] },
     { h: "Retrieval feeding a language model", p: [
       "**Retrieval-augmented generation** puts the results into the prompt and asks the model to answer from them. The model supplies the language, and the search supplies the facts. You can update the facts at any time without training anything.",
       "Agents take it one step further. They decide what to search for, read the results, and search again with better words. That helps with questions that need several facts, and costs more time and tokens."] },
