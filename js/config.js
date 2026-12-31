@@ -7,6 +7,10 @@ window.DENDRITE = {
   /* Set to true once reminder emails are set up. It shows their switch in Settings. See docs/REMINDERS.md. */
   reminders: true,
 
+  /* Count visits, log-in pop-ups and log-ins without cookies or personal data. Needs Web Analytics switched on in Vercel.
+     Set to false for no counting. See docs/HOSTING.md. */
+  count: true,
+
   /* Where people can write to you, shown on the privacy page. This file is public, so use an address made for the site. */
   contact: "dendrite.learn@gmail.com",
 

@@ -15,6 +15,19 @@ From then on, every push to `main` updates the site. `.vercelignore` keeps the d
 3. Turn on [reminder emails](REMINDERS.md) if you want them.
 4. Add your own domain in Vercel if you want one, then add it in Supabase and Google too.
 
+## Count visitors
+
+`js/count.js` uses Vercel Web Analytics, which is free up to 50,000 page views a month and sets no cookies. To switch it on, open the project in Vercel, choose Analytics, then Enable, and deploy again. Until then the counting does nothing.
+
+The free plan has no custom events, so each step is sent as a page with a made-up address. In Analytics, look at Visitors by page:
+
+- `/guest`: visited without being logged in
+- `/sign-in-popup`: saw the "Log in to keep going" pop-up
+- `/signed-in`: logged in, from the pop-up or the log-in page
+- `/member`: came back already logged in
+
+Lessons, names and answers are never sent. Vercel recognises a visitor for one day only, so someone who comes back tomorrow counts again. The free plan shows the last month. To stop counting, set `count: false` in `js/config.js` and update `privacy.html`.
+
 ## Keep secrets out
 
 This repository should never contain a key or password. Put them in Vercel's environment variables. For testing on your computer, use a `.env` file, which `.gitignore` leaves out.

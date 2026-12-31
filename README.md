@@ -48,6 +48,7 @@ js/
   theme.js          light or dark mode
   config.js         settings. Public, so no secrets
   backend.js        the connection to Supabase: log-in and saved progress
+  count.js          anonymous counts of visits and log-ins
   vendor/           the Supabase library, unchanged
 lessons/            all 130 posts, with their flashcards and scenarios
   lessons.js        the advanced lessons

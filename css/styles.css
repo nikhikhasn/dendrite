@@ -188,7 +188,7 @@ button.textlink{border:0;padding:0;border-radius:0;font:500 16px/1.4 var(--ui);g
 /* the opening video on the home page */
 .still{overflow:hidden}#opening{position:fixed;inset:0;z-index:60;background:#fbecd6;transition:transform .55s cubic-bezier(.5,0,.2,1);touch-action:none;outline:0;transform:translateY(-100%)}#opening.down{transform:none}
 #opening video{display:block;width:100%;height:100%;object-fit:contain;cursor:pointer}#opening.fill video{object-fit:cover}
-#opening button{background:none;border:0;color:#17120a;min-height:0}#opening button:hover{filter:none}#opening .lit,#opening .lit button{color:#fff}#opening :focus-visible{outline-color:currentColor}
+#opening button{background:none;border:0;color:#17120a;min-height:0}#opening button:hover{filter:none}#opening .lit,#opening .lit button{color:#fff}#opening :focus-visible{outline-color:currentColor}#opening.calm :focus-visible{outline:0}
 #opening svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .clip{position:absolute;right:clamp(4px,1.5vw,20px);bottom:clamp(8px,2vh,18px);display:flex}.clip button{width:44px;height:44px;padding:0}.clip svg{width:22px;height:22px}
 #says{position:absolute;left:50%;bottom:clamp(76px,12vh,104px);translate:-50% 0;width:min(900px,88%);max-width:none;margin:0;text-align:center;text-wrap:balance;white-space:pre-line;font:700 clamp(20px,2.3vw,30px)/1.35 var(--ui);color:#17120a;pointer-events:none}

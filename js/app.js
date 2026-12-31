@@ -348,10 +348,11 @@ function opening() {
   play.onclick = v.onclick = toggle; sound.onclick = () => { v.muted = !v.muted; if (!v.muted && v.paused) toggle(); };
   const track = v.textTracks[0], says = o.querySelector("#says");
   if (track) { track.mode = "hidden"; track.oncuechange = () => { says.textContent = [...track.activeCues || []].map(c => c.text.replace(/<[^>]*>/g, "")).join("\n"); }; }
-  let shut = false, keyed = false; // the outline around the screen's edge is for people using the keyboard, not for everyone who comes back
-  o.addEventListener("keydown", () => keyed = true, true); for (const e of ["pointerdown", "wheel", "touchstart"]) o.addEventListener(e, () => keyed = false, { capture: true, passive: true });
+  let shut = false, keyed = false; // outlines are for people moving around with the keyboard. A shortcut, such as the one for a screenshot, doesn't count
+  const moves = e => ["Tab", "Enter", " ", "ArrowUp", "ArrowDown"].includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey, keys = on => { keyed = on; o.classList.toggle("calm", !on); }; keys(false);
+  o.addEventListener("keydown", e => { if (moves(e)) keys(true); }, true); for (const e of ["pointerdown", "wheel", "touchstart"]) o.addEventListener(e, () => keys(false), { capture: true, passive: true });
   o.gone = () => { clearTimeout(wait); v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; if ($("#pull")) $("#pull").inert = false; document.documentElement.classList.remove("still"); };
-  const up = o.up = () => { if (shut) return; shut = true; clearTimeout(wait); v.pause(); o.style.transform = o.style.transition = ""; o.classList.remove("down"); setTimeout(() => { if (o.isConnected) { const held = o.contains(document.activeElement); o.gone(); const b = held && $("#pull"); if (b) { if (!keyed) { b.classList.add("calm"); b.onblur = b.onkeydown = () => b.classList.remove("calm"); } b.focus({ preventScroll: true }); } } }, calm ? 0 : 560); };
+  const up = o.up = () => { if (shut) return; shut = true; clearTimeout(wait); v.pause(); o.style.transform = o.style.transition = ""; o.classList.remove("down"); setTimeout(() => { if (o.isConnected) { const held = o.contains(document.activeElement); o.gone(); const b = held && $("#pull"); if (b) { if (!keyed) { b.classList.add("calm"); b.onblur = () => b.classList.remove("calm"); b.onkeydown = e => { if (moves(e)) b.classList.remove("calm"); }; } b.focus({ preventScroll: true }); } } }, calm ? 0 : 560); };
   /* follows the finger or the mouse on its way down */
   o.hold = y => { o.style.transition = "none"; o.style.transform = `translateY(calc(-100% + ${Math.min(y, innerHeight)}px))`; };
   /* Browsers allow sound only after a click or a tap, and after a scroll it would come as a surprise */
@@ -1249,7 +1250,7 @@ function askToLogin() {
   const d = document.createElement("dialog"); d.className = "ask-first join"; d.setAttribute("aria-labelledby", "joinT");
   d.innerHTML = `${smallNeuron()}<h2 id="joinT">Log in to keep going</h2><p>${learned().length ? "Your neuron has started to grow. Log in to keep it and carry on." : "An account is free, and it keeps your progress."}</p>${loginHtml()}`;
   d.oncancel = e => e.preventDefault(); d.onclose = () => { d.remove(); askToLogin(); }; // Escape can't skip it
-  document.body.append(d); d.showModal(); wireLogin();
+  document.body.append(d); d.showModal(); wireLogin(); window.dendriteCount?.popup();
 }
 function who() {
   const p = person(), a = $("#who"), n = myName() || p?.name || "";
@@ -1512,7 +1513,7 @@ window.dendriteTheme.apply(); chooseAI();
 { const resumed = trail.length > 0; if (!resumed) follow(); route(false, resumed); }
 if (inClaude) { if (person()) connect(); connectClaude(); } else if (backend) {
   const settled = () => { if (!known) { known = true; if (gated) route(true); } };
-  backend.onUser(u => { if (u) known = true; signedIn(u).catch(console.warn); settled(); });
+  backend.onUser(u => { window.dendriteCount?.person(!!u); if (u) known = true; signedIn(u).catch(console.warn); settled(); });
   setTimeout(settled, 8000); // the backend doesn't answer: let them look around rather than wait for ever
 }
 }
