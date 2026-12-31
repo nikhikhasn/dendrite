@@ -27,7 +27,9 @@ The log-in page uses Google's own button, so Google's screen names your site. If
 3. In `js/config.js`, set `contact` to an address people can write to. The privacy page shows it.
 4. In Supabase, turn off the Email provider under Authentication, so Google is the only way in.
 
-The free Supabase plan holds [500 MB](https://supabase.com/pricing), and each person can use up to 5 MB. If someone asks you to delete their account, delete them under Authentication > Users. Their progress goes with them.
+The free Supabase plan holds [500 MB](https://supabase.com/pricing), and each person can use up to 5 MB. People can delete their own account in Settings. For someone who can't log in, delete them under Authentication > Users. Their progress goes with them.
+
+"Delete account" uses `api/account.mjs`, which needs `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in Vercel's environment variables. They're the same two the [reminder emails](REMINDERS.md) use.
 
 **About the keys:** the project URL, the publishable key and the Google client ID are meant to be public, because the database rules decide who can see what. The secret key (`sb_secret_…`), the Google client secret and the database password are not. Never put those in this repository.
 
@@ -50,6 +52,7 @@ Write an object with these functions. All except `onUser` return a promise and t
 | `googleButton(box, { started, failed })` | Optional. Draws Google's button in the box |
 | `signIn()` | Starts sign-in. It may leave the page |
 | `signOut()` | Ends it |
+| `deleteAccount()` | Optional. Deletes the person's account and everything in it, and logs them out |
 | `load()` | Gives everything the person has saved, as `{ key: value }` |
 | `save(key, value)` | Creates or replaces one document |
 | `remove(key)` | Deletes one document |

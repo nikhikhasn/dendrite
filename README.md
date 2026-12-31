@@ -51,7 +51,7 @@ lessons/            all 130 posts, with their flashcards and scenarios
   lessons.js        the advanced lessons
   basics/           the fundamentals and their subtopics
   advanced/         parent topics, and subtopics of the advanced lessons
-api/                the daily reminder emails, off until you set them up
+api/                the daily reminder emails, and deleting an account
 docs/               the guides
 examples/           the database setup for Supabase, and a server function for AI
 ```

@@ -46,6 +46,14 @@ window.DENDRITE.backend = {
   async signIn() { ok(await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } })); },
   async signOut() { ok(await db.auth.signOut({ scope: "local" })); }, // this browser only
 
+  /* the server works out whose account it is from the log-in, see api/account.mjs */
+  async deleteAccount() {
+    const token = ok(await db.auth.getSession()).session?.access_token, r = await fetch("api/account", { method: "DELETE", headers: { authorization: "Bearer " + token } });
+    if (!r.ok) throw new Error("The server answered " + r.status);
+    await db.auth.signOut({ scope: "local" }).catch(() => {});
+    Object.keys(localStorage).filter(k => k.startsWith("sb-")).forEach(k => localStorage.removeItem(k)); // the log-in, in case signing out couldn't reach Supabase
+  },
+
   /* everything the person has, as { key: value }. Supabase returns at most 1,000 rows at a time. */
   async load() {
     const all = {}, size = 1000;

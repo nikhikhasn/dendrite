@@ -38,8 +38,11 @@ function push(k) {
   return chain[k];
 }
 function put(k, v) { if (v) data[k] = JSON.parse(JSON.stringify(v)); else delete data[k]; dirty.add(k); keep(); push(k); badge(); }
+/* says nothing while saving works, and once when it stops working */
+let unsynced = false;
 function status(failed) {
-  $("#saved").textContent = (failed ? "Saved in this browser. Syncing to your account failed and will be retried." : col ? "Your progress is saved." : "Your progress is saved in this browser.");
+  if (failed && !unsynced) toast("Saved in this browser, but not to your account yet. It will be tried again.");
+  unsynced = !!failed;
 }
 async function connect() {
   try {
@@ -86,11 +89,33 @@ async function logOut() {
   if (dirty.size && !await sure("Log out before everything is saved?", "Some changes haven't reached your account yet. They stay in this browser until you log in again.", "Log out")) return;
   const old = shelf, clean = !dirty.size;
   try { await backend.signOut(); } catch (e) { console.warn(e); toast("Couldn't log out. Try again."); return; }
-  await signedIn(null);
-  /* leave nothing behind on a shared computer */
-  if (clean) { localStorage.removeItem(old); localStorage.removeItem(old + "-unsynced"); }
+  await signedIn(null); clearBrowser(clean && old);
+}
+/* leave nothing behind on a shared computer */
+function clearBrowser(old) {
+  if (old) { localStorage.removeItem(old); localStorage.removeItem(old + "-unsynced"); }
   for (const k of [AIKEY, DRAFT, "dendrite-hunt", "dendrite-topic", "dendrite-key-asked", AIOFF]) localStorage.removeItem(k);
   sessionStorage.removeItem(DECK); hunt = null; chooseAI(); leave();
+}
+/* asks people to type their name first. The button works only once it matches. */
+function deleteAccount() {
+  const name = (myName() || person()?.email || "").trim(), same = v => v.trim().normalize() === name.normalize();
+  const d = document.createElement("dialog"); d.className = "ask-first"; d.setAttribute("aria-labelledby", "delT");
+  d.innerHTML = `<form><h2 id="delT">Are you sure you want to delete your account?</h2><p>This deletes your log-in and all your progress, answers and notes. It can't be undone.</p>
+    <label for="delName">Type <strong>${esc(name)}</strong> to confirm</label><input id="delName" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus><p class="err" role="alert" hidden></p>
+    <div class="row"><button type="button" class="quiet">Cancel</button><button class="danger" disabled>Delete account</button></div></form>`;
+  const box = d.querySelector("input"), yes = d.querySelector(".danger"), no = d.querySelector(".quiet"), err = d.querySelector(".err"); let busy = false;
+  box.oninput = () => { yes.disabled = busy || !same(box.value); };
+  no.onclick = () => d.close(); d.oncancel = e => { if (busy) e.preventDefault(); }; d.onclose = () => d.remove();
+  d.querySelector("form").onsubmit = async e => {
+    e.preventDefault(); if (busy || !same(box.value)) return;
+    busy = yes.disabled = no.disabled = box.disabled = true; err.hidden = true; yes.textContent = "Deleting";
+    runFlush(); const old = shelf;
+    try { await backend.deleteAccount(); }
+    catch (x) { console.warn(x); busy = no.disabled = box.disabled = yes.disabled = false; yes.textContent = "Delete account"; err.hidden = false; err.textContent = "That didn't work. Try again."; return; }
+    flush.clear(); dirty.clear(); await signedIn(null); clearBrowser(old); d.close(); toast("Your account is deleted");
+  };
+  document.body.append(d); d.showModal(); box.focus();
 }
 /* another tab saved something: take it over, so this one never writes an older copy back */
 addEventListener("storage", e => {
@@ -901,6 +926,7 @@ const IC = {
   bell: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
   out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
+  bin: icon(`<path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/>`),
   time: icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>`),
   right: icon(`<circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.700L16 9.500"/>`),
   book: icon(`<path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/>`)
@@ -921,13 +947,13 @@ function settingsPage(renaming) {
     ${setting("ai", "AI", `<p>${!on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "Add a key to have AI mark answers by meaning, search arXiv and write new posts."}</p>
       ${own || inClaude || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
       ${!on ? "" : inClaude ? `<details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>` : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
-    <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div></div>`);
+    <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div>${backend?.deleteAccount ? `<div class="set"><button type="button" class="textlink" id="deleteMe">${IC.bin}Delete account</button></div>` : ""}</div>${backend ? `<p class="small"><a href="privacy.html">Privacy</a></p>` : ""}`);
   if ($("#rename")) $("#rename").onclick = () => { settingsPage(true); $("#myname").select(); };
   if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
-  $("#logout").onclick = logOut;
+  $("#logout").onclick = logOut; if ($("#deleteMe")) $("#deleteMe").onclick = deleteAccount;
   if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
   if ($("#mailSwitch")) $("#mailSwitch").onchange = e => put("reminders", { ...data.reminders, on: e.target.checked });
-  if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); status(); settingsPage(); $("#aiSwitch").focus(); };
+  if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); settingsPage(); $("#aiSwitch").focus(); };
   wireKey(t => { settingsPage(); toast(t); });
 }
 
@@ -1037,7 +1063,6 @@ chooseAI();
 /* after a reload, carry on where they were, even if the address lost its last part */
 { const old = tab.get(TRAIL), last = old?.trail?.at?.(-1); if (last && Date.now() - old.at < 72e5 && (!location.hash || last.h === here())) { trail = old.trail.filter(x => !x.h.startsWith("login")); if (trail.length && here() !== last.h) location.hash = last.h; } }
 { const resumed = trail.length > 0; if (!resumed) follow(); route(false, resumed); }
-status();
 if (inClaude) { connect(); connectClaude(); } else if (backend) {
   const settled = () => { if (!known) { known = true; if (gated) route(true); } };
   backend.onUser(u => { if (u) known = true; signedIn(u).catch(console.warn); settled(); });
