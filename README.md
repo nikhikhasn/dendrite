@@ -10,21 +10,21 @@ It's plain HTML, CSS and JavaScript. There is no build step and nothing to insta
 python3 -m http.server
 ```
 
-Run this in the project folder, then open http://localhost:8000. Everyone needs to log in, so you'll see the log-in page first. Until you connect accounts it's a preview: "Continue with Google" lets you in with an example account. Progress is saved in your browser, and answers are marked by keywords.
+Run this in the project folder, then open http://localhost:8000. Everyone needs to log in with Google, so you'll see the log-in page first. To log in on your own computer, that address has to be [allowed in Supabase](docs/BACKEND.md). Answers are marked by keywords.
 
 ## What's optional
 
 | Part | Without it | How to add it |
 | --- | --- | --- |
-| Accounts | The log-in page is a preview that lets anyone in, and progress stays in one browser. | [docs/BACKEND.md](docs/BACKEND.md) |
+| Accounts | The log-in page is a preview that lets anyone in, and progress stays in one browser. | Connected to Supabase. [docs/BACKEND.md](docs/BACKEND.md) |
 | AI | Typed answers are marked by keywords, new posts can't be written, and paper search only covers papers already on the site. | [docs/AI.md](docs/AI.md) |
 | Reminder emails | Nobody gets an email. | [docs/REMINDERS.md](docs/REMINDERS.md) |
 | Hosting | The site runs on your computer. | [docs/HOSTING.md](docs/HOSTING.md) |
 
 ## Status
 
-- The site works before you connect accounts or a key.
-- The Supabase adapter was tested with the real Supabase library against a stand-in server, and the database rules on a real Postgres database. It hasn't been connected to a real Supabase project yet.
+- The site points at a real Supabase project. Google sign-in still has to be turned on there, so nobody can log in on a hosted copy yet.
+- The connection was tested with the real Supabase library against a stand-in server, and the database rules on a real Postgres database.
 - The reminder emails were tested with a stand-in database and mail server. They haven't been sent through Gmail or run on Vercel yet.
 - The AI code was tested with stand-in replies. It hasn't been used with a real key yet.
 
@@ -45,11 +45,13 @@ js/
   marking.js        marking by keywords
   ai.js             the optional AI, one shape for every provider
   config.js         settings. Public, so no secrets
+  backend.js        the connection to Supabase: log-in and saved progress
+  vendor/           the Supabase library, unchanged
 lessons/            all 130 posts, with their flashcards and scenarios
   lessons.js        the advanced lessons
   basics/           the fundamentals and their subtopics
   advanced/         parent topics, and subtopics of the advanced lessons
 api/                the daily reminder emails, off until you set them up
 docs/               the guides
-examples/           a Supabase adapter, its database setup, and a server function for AI
+examples/           the database setup for Supabase, and a server function for AI
 ```

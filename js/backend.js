@@ -1,8 +1,9 @@
 /* Connects Dendrite to Supabase: Google sign-in, and each person's progress in a table only they can read.
-   How to use it: docs/BACKEND.md. Copy this file to js/backend.js and fill in the two values.
-   Both are meant to be public. Never put the secret key (sb_secret_…) in a file the browser loads. */
-{
-const URL_ = "https://YOUR-PROJECT.supabase.co", KEY_ = "sb_publishable_YOUR_KEY";
+   How it's set up: docs/BACKEND.md. The address and the key below are meant to be public.
+   Never put the secret key (sb_secret_…) in a file the browser loads.
+   Inside Claude the site saves with Claude instead, so this file does nothing there. */
+if (!window.claude) {
+const URL_ = "https://xfzehldghcvoehgtpvfq.supabase.co", KEY_ = "sb_publishable_uz5oeFREcDY6Dm-ReLPh-g_dIdgOLU2";
 const db = window.supabase.createClient(URL_, KEY_, { auth: { flowType: "pkce" } }); // pkce answers with ?code=, because the site uses the # part for its pages
 const ok = ({ data, error }) => { if (error) throw error; return data; };
 

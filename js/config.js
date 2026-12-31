@@ -1,8 +1,7 @@
 /* Settings for the hosted site. Everything here is public, so never put a secret key in this file.
    The site works with these empty: progress stays in the browser, and typed answers are marked by keywords. */
 window.DENDRITE = {
-  /* Sign-in and saved progress. Leave this as null: a backend file loaded after this one sets it.
-     examples/backend-supabase.js (copied to js/backend.js) is one, and docs/BACKEND.md explains how to connect it. */
+  /* Sign-in and saved progress. Leave this as null: js/backend.js sets it. See docs/BACKEND.md. */
   backend: null,
 
   /* Set to true once reminder emails are set up. It shows their switch in Settings. See docs/REMINDERS.md. */

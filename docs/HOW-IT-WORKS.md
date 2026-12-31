@@ -15,7 +15,7 @@ Each page has an address after the `#`, such as `#learn` or `#lesson-attention`.
 
 Everyone needs an account, so without a log-in every address shows the log-in page. Someone new is then asked what they'd like to be called, and can add an AI key or skip that. After that they land on Home. A reload later on keeps them on the page they're on.
 
-Until a backend is connected this is a preview. Nobody is really logged in, the email is an example, and the log-in lasts until the browser tab is closed.
+Without a backend this is a preview. Nobody is really logged in, the email is an example, and the log-in lasts until the browser tab is closed.
 
 ## Stats
 

@@ -1,6 +1,6 @@
 # Connecting accounts and saved progress
 
-The site can use any backend. It only needs a small adapter, set as `window.DENDRITE.backend`. `examples/backend-supabase.js` is one for Supabase, with Google sign-in.
+The site can use any backend. It only needs a small adapter, set as `window.DENDRITE.backend`. `js/backend.js` is the one in use. It connects to Supabase, with Google sign-in.
 
 ## With Supabase
 
@@ -14,13 +14,9 @@ The free plan is enough for a small group. It pauses a project after a week with
    - Add your site's address as an authorized JavaScript origin, and the callback URL as an authorized redirect URI.
    - Paste the client ID and client secret into the Google provider in Supabase, and turn it on.
 4. **Allow your site's address.** In Supabase, under Authentication > URL Configuration, set the Site URL to your site, such as `https://your-site.vercel.app/`, and add the same address to the redirect URLs, with the `/` at the end. Add `http://localhost:8000/**` to test on your computer.
-5. **Add the adapter.** Copy `examples/backend-supabase.js` to `js/backend.js`. Fill in the project URL and the publishable key (`sb_publishable_…`), which you'll find under Settings > API Keys.
-6. **Load it.** In `index.html`, add these two lines right after `js/config.js`:
+5. **Point the site at your project.** In `js/backend.js`, fill in the project URL and the publishable key (`sb_publishable_…`), which you'll find under Settings > API Keys.
 
-```html
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
-<script src="js/backend.js"></script>
-```
+`index.html` loads the Supabase library from `js/vendor/supabase.js` (version 2.121.0), then `js/backend.js`. To run the site without accounts, remove those two lines. The log-in page then becomes a preview that lets anyone in.
 
 **About the keys:** the project URL and the publishable key are meant to be public, because the database rules decide who can see what. The secret key (`sb_secret_…`), the Google client secret and the database password are not. Never put those in this repository.
 
