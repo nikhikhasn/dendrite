@@ -1,6 +1,20 @@
 # The optional AI key
 
-AI does four things: it marks typed answers by meaning, writes scenarios, writes new posts, and searches arXiv. Without it the site still works (see [How it works](HOW-IT-WORKS.md)).
+AI does four things: it marks typed answers by meaning, writes extra scenarios, writes new posts, and searches arXiv. Without it the site still works (see [How it works](HOW-IT-WORKS.md)).
+
+## What happens without it
+
+| Where | With AI | Without |
+| --- | --- | --- |
+| Typed flashcard answers | Marked by meaning | Marked by keywords, or you compare it yourself |
+| Scenario answers | Score and feedback | Key ideas found by keywords, and you tick the rest |
+| New scenarios | Can write brand-new ones | The 260 written ones |
+| Research search | Searches arXiv | Searches the papers on the site, with a link to arXiv |
+| New posts ("Add a topic") | Writes one | Hidden |
+
+If an AI call fails, marking and paper search fall back to the version without it.
+
+People can turn AI off with the "Use AI" switch in Settings. The site then makes no AI calls and shows nothing about keys. Without a key it starts off, and turning it on shows the key form.
 
 There are two ways to add it, and you can use both. If someone has added their own key, it's used instead of the site's.
 

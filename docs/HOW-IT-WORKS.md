@@ -21,7 +21,7 @@ Until a backend is connected this is a preview. Nobody is really logged in, the 
 
 - **Time** counts while the page is in view and the person did something in the last two minutes. It's also counted per post, and a subtopic's time goes to its main lesson.
 - **Answers right** covers flashcards and scenarios. A partly right flashcard counts as half, and a scenario counts by its score. The chart shows a dot per day at first, and per week once the answers go back more than two weeks.
-- **Worth another look** names posts where fewer than 70% of answers were right.
+- **Worth another look** lists the posts where fewer than 70% of flashcard answers were right, lowest first. It counts every graded attempt and needs at least three.
 
 Answers from before the stats existed are included as far as they were kept, which is the latest answer to each flashcard and every scenario. Time from before then isn't known.
 

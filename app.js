@@ -38,7 +38,7 @@ function push(k) {
 }
 function put(k, v) { if (v) data[k] = JSON.parse(JSON.stringify(v)); else delete data[k]; dirty.add(k); keep(); push(k); badge(); }
 function status(failed) {
-  $("#saved").textContent = (failed ? "Saved in this browser. Syncing to your account failed and will be retried." : col ? "Your progress is saved." : "Your progress is saved in this browser.") + (aiOff() ? " You're trying the site without AI." : "");
+  $("#saved").textContent = (failed ? "Saved in this browser. Syncing to your account failed and will be retried." : col ? "Your progress is saved." : "Your progress is saved in this browser.");
 }
 async function connect() {
   try {
@@ -87,7 +87,7 @@ async function logOut() {
   await signedIn(null);
   /* leave nothing behind on a shared computer */
   if (clean) { localStorage.removeItem(old); localStorage.removeItem(old + "-unsynced"); }
-  for (const k of [AIKEY, DRAFT, "dendrite-hunt", "dendrite-topic", "dendrite-key-asked"]) localStorage.removeItem(k);
+  for (const k of [AIKEY, DRAFT, "dendrite-hunt", "dendrite-topic", "dendrite-key-asked", AIOFF]) localStorage.removeItem(k);
   sessionStorage.removeItem(DECK); hunt = null; chooseAI(); leave();
 }
 /* another tab saved something: take it over, so this one never writes an older copy back */
@@ -150,10 +150,11 @@ const badge = () => { const n = dueCards().length; $("#due").hidden = !n; $("#du
    or else from the site's server function. Without any of them `sample` is null, and everything else still works. */
 let sample = null, canSearch = false, claudeAI = null;
 const AIKEY = "dendrite-ai-key", ownKey = () => { const k = ls.get(AIKEY); return k?.key && window.dendriteAI.PROVIDERS[k.provider] ? k : null; };
-const aiOff = () => inClaude && !!ls.get("dendrite-ai-off"); // the switch that shows the site as it is without a key
+/* the "Use AI" switch in Settings. Until someone touches it, it's on only where there is an AI to use. */
+const AIOFF = "dendrite-ai-off", aiOn = () => { const v = ls.get(AIOFF); return v == null ? inClaude || !!ownKey() || !!window.DENDRITE?.ai?.siteUrl : !v; };
 function chooseAI() {
   const mine = !inClaude && window.DENDRITE?.ai?.ownKeys !== false && ownKey();
-  sample = inClaude ? aiOff() ? null : claudeAI : mine ? window.dendriteAI.own(mine.provider, mine.key) : !backend || me ? window.dendriteAI.site(() => backend?.token?.()) : null;
+  sample = !aiOn() ? null : inClaude ? claudeAI : mine ? window.dendriteAI.own(mine.provider, mine.key) : !backend || me ? window.dendriteAI.site(() => backend?.token?.()) : null;
   canSearch = inClaude ? !!sample?.webSearch : !!sample;
 }
 async function connectClaude() {
@@ -161,7 +162,7 @@ async function connectClaude() {
   chooseAI();
   if (sample && !busy()) route(true);
 }
-const why = e => ({ rate_limited: "Dendrite is busy or you've reached a usage limit. Try again in a few minutes.", not_granted: "This page doesn't have permission to use AI yet. Reload the page to be asked again.", bad_key: "Your AI key wasn't accepted. Check it on your account page." }[e?.code] || "Dendrite couldn't finish that. Try again.");
+const why = e => ({ rate_limited: "Dendrite is busy or you've reached a usage limit. Try again in a few minutes.", not_granted: "This page doesn't have permission to use AI yet. Reload the page to be asked again.", bad_key: "Your AI key wasn't accepted. Check it in Settings." }[e?.code] || "Dendrite couldn't finish that. Try again.");
 
 /* ---------- the neuron ---------- */
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
@@ -250,10 +251,10 @@ const mapHtml = () => `<div class="atlas"><svg id="net" tabindex="0" role="img" 
 function learnPage() {
     main.innerHTML = `<section class="hero flat"><div><h1>Learn</h1></div></section>
   <section class="wrap"><div class="headrow"><h2>Your lessons</h2>${viewHtml()}</div><div id="view">${viewNow() === "map" ? mapHtml() : listHtml()}</div></section>
-  <section class="wrap" id="more"><h2>Add a topic</h2><p style="margin-top:12px;max-width:66ch">${sample ? `Dendrite ${canSearch ? "searches the web and " : ""}writes a full lesson with flashcards and scenarios.` : `Writing new posts needs an AI key. <a href="#account">Add one</a> to unlock this. All the lessons above work without it.`}</p>
+  <section class="wrap" id="more" ${sample ? "" : "hidden"}><h2>Add a topic</h2><p style="margin-top:12px;max-width:66ch">Dendrite ${canSearch ? "searches the web and " : ""}writes a full lesson with flashcards and scenarios.</p>
     <div id="job" role="status">${jobHtml()}</div>${sample && orphans().length && (!job || job.error || job.done) ? `<p class="note">${esc(orphans().join(", "))} ${orphans().length > 1 ? "have" : "has"} no post yet, so ${orphans().length > 1 ? "they aren't" : "it isn't"} on your network. <button class="link" id="fixHub">Write ${orphans().length > 1 ? "them" : "it"} now</button></p>` : ""}
-    <form class="ask" id="askForm" ${sample ? "" : "hidden"}><div class="seek"><label class="sr" for="topic">Search topics, or type your own</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="topic" type="search" maxlength="120" autocomplete="off" placeholder="Search topics, or type your own" value="${esc(ls.get("dendrite-topic") || "")}"></div><button id="askBtn">Write the lesson</button></form>
-    <ul class="topics" id="topics" ${sample ? "" : "hidden"}></ul></section>`;
+    <form class="ask" id="askForm"><div class="seek"><label class="sr" for="topic">Search topics, or type your own</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="topic" type="search" maxlength="120" autocomplete="off" placeholder="Search topics, or type your own" value="${esc(ls.get("dendrite-topic") || "")}"></div><button id="askBtn">Write the lesson</button></form>
+    <ul class="topics" id="topics"></ul></section>`;
   main.querySelectorAll("[data-view]").forEach(b => b.onclick = () => showView(b.dataset.view));
   wireView();
   if ($("#fixHub")) $("#fixHub").onclick = () => fillParents();
@@ -505,7 +506,7 @@ function paperHtml(p, t) {
 function foundHtml() {
   const h = hunt; if (!h) return "";
   if (h.busy) return `<p class="note">Dendrite is searching arXiv for “${esc(h.q)}”. This can take up to a minute.</p>`;
-  return `${h.own && h.list.length ? `<p class="soft" style="margin-top:16px">From the papers already on this site. With an <a href="#account">AI key</a>, Dendrite searches all of arXiv for you.</p>` : ""}${h.error ? `<p class="err" style="margin-top:14px">${esc(h.error)}</p>` : ""}${h.list.length ? `<ol class="found">${h.list.map(p => `<li><h3><a href="${esc(p.u)}" data-paper="${esc(p.topic)}" data-title="${esc(p.t)}" data-why="${esc(p.why)}">${esc(p.t)}</a> <span class="mark" data-mark="${esc(paperKey(p.u))}">${data[paperKey(p.u)] ? "✓ Saved" : ""}</span></h3><p>${esc(p.why)}</p><p class="small soft">${[p.kind, p.year, "goes under " + topicName(p.topic)].filter(Boolean).map(esc).join(", ")}</p></li>`).join("")}</ol>` : `<p style="margin-top:16px">No papers found for “${esc(h.q)}”${h.own ? " among the papers on this site" : ""}.</p>`}
+  return `${h.own && h.list.length ? `<p class="soft" style="margin-top:16px">From the papers already on this site.</p>` : ""}${h.error ? `<p class="err" style="margin-top:14px">${esc(h.error)}</p>` : ""}${h.list.length ? `<ol class="found">${h.list.map(p => `<li><h3><a href="${esc(p.u)}" data-paper="${esc(p.topic)}" data-title="${esc(p.t)}" data-why="${esc(p.why)}">${esc(p.t)}</a> <span class="mark" data-mark="${esc(paperKey(p.u))}">${data[paperKey(p.u)] ? "✓ Saved" : ""}</span></h3><p>${esc(p.why)}</p><p class="small soft">${[p.kind, p.year, "goes under " + topicName(p.topic)].filter(Boolean).map(esc).join(", ")}</p></li>`).join("")}</ol>` : `<p style="margin-top:16px">No papers found for “${esc(h.q)}”${h.own ? " among the papers on this site" : ""}.</p>`}
   <p><a href="https://arxiv.org/search/?searchtype=all&query=${encodeURIComponent(h.q)}">See all results on arXiv</a></p>`;
 }
 /* papers already used on this site, for when there is no AI */
@@ -821,7 +822,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveT
 const DEMO = "dendrite-demo-login", person = () => me || (!backend && tab.get(DEMO)) || null;
 let known = !backend, stuck = false, gated = null, drawn = null;
 const myName = () => data.profile?.name || "";
-const needsKeyStep = () => !ownKey() && !window.DENDRITE?.ai?.siteUrl && window.DENDRITE?.ai?.ownKeys !== false && !ls.get("dendrite-key-asked");
+const needsKeyStep = () => ls.get(AIOFF) !== 1 && !ownKey() && !window.DENDRITE?.ai?.siteUrl && window.DENDRITE?.ai?.ownKeys !== false && !ls.get("dendrite-key-asked");
 /* draws the step that comes before the page they asked for, and says which one it was */
 function gate(h) {
   if (!known) return waitPage();
@@ -872,7 +873,7 @@ function wireKey(done) {
     e.preventDefault(); const key = $("#aikey").value.trim(), say = t => { $("#keyErr").hidden = false; $("#keyErr").textContent = t; };
     if (inClaude) { done("In the preview, no key is saved"); return; }
     if (key.length < 15 || /\s/.test(key)) return say("That doesn't look like a full API key.");
-    ls.set(AIKEY, { provider: now(), key }); if (!ownKey()) return say("This browser blocks saving, so the key can't be kept.");
+    ls.set(AIKEY, { provider: now(), key }); ls.set(AIOFF, null); if (!ownKey()) return say("This browser blocks saving, so the key can't be kept.");
     chooseAI(); done(`${P[now()].name} key saved in this browser`);
   };
 }
@@ -890,7 +891,7 @@ const IC = {
   stats: icon(`<path d="M5 20v-7M12 20V4M19 20v-11"/>`),
   name: icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.800-6.500 8-6.500s7.400 2.100 8 6.500"/>`),
   mail: icon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`),
-  key: icon(`<circle cx="8" cy="15.500" r="4.500"/><path d="M11.300 12.200 20 3.500M16 7.500l3 3"/>`),
+  ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
   out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
   time: icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>`),
   right: icon(`<circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.700L16 9.500"/>`),
@@ -903,21 +904,20 @@ function accountFrame(on, inner) {
 }
 const setting = (ic, title, body, act = "") => `<div class="set">${IC[ic]}<div><h2>${title}</h2>${body}</div>${act}</div>`;
 function settingsPage(renaming) {
-  const p = person(), k = !inClaude && ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false;
+  const p = person(), k = !inClaude && ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false, on = aiOn();
   accountFrame("settings", `<div class="sets">
     ${renaming === true ? setting("name", "Name", `<form id="nameForm" class="row"><input id="myname" aria-label="Your name" maxlength="40" autocomplete="given-name" required value="${esc(myName())}"><button>Save</button></form>`)
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
     ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(an example until accounts are connected)</span>`}</p>`)}
-    ${setting("key", "AI key", inClaude ? `<p>${aiOff() ? "AI is off, so you see the site as it is without a key." : "On claude.ai, AI uses your own Claude plan, so no key is needed."}</p><label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${aiOff() ? "" : "checked"}><span>Use AI</span></label>
-      <details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>`
-      : k ? `<p>Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.</p>`
-      : `<p>${sample ? "AI is included on this site. You can use your own key if you prefer." : "Optional. With a key, AI marks answers by meaning, searches arXiv and writes new posts."}</p>${own ? keyForm() : ""}`, k ? `<button type="button" class="textlink" id="dropKey">Remove</button>` : "")}
+    ${setting("ai", "AI", `<p>${!on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "Add a key to have AI mark answers by meaning, search arXiv and write new posts."}</p>
+      ${own || inClaude || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
+      ${!on ? "" : inClaude ? `<details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>` : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
     <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div></div>`);
   if ($("#rename")) $("#rename").onclick = () => { settingsPage(true); $("#myname").select(); };
   if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
   $("#logout").onclick = logOut;
-  if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); chooseAI(); settingsPage(); toast("Key removed"); };
-  if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set("dendrite-ai-off", e.target.checked ? null : 1); chooseAI(); status(); settingsPage(); $("#aiSwitch").focus(); };
+  if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
+  if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); status(); settingsPage(); $("#aiSwitch").focus(); };
   wireKey(t => { settingsPage(); toast(t); });
 }
 
@@ -932,7 +932,7 @@ function stats() {
   for (const l of learned()) {
     const H = Object.values(data["hist-" + l.id]?.items || {}); let n = 0, ok = 0;
     for (const h of H) { if (h.at < from) add(dayOf(h.at), 1, h.r / 2); n += h.n || 1; ok += h.ok ?? (h.r === 2 ? 1 : 0); }
-    if (n >= 3 && ok / n < .7) weak.push([l, ok / n]);
+    if (n >= 3 && ok / n < .7) weak.push({ l, n, ok });
   }
   for (const t of tries()) if (t.at < from) add(dayOf(t.at), 1, (t.score || 0) / 100);
   const back = n => { const d = day(-n); return Object.keys(days).filter(x => x > d); }, sum = (D, f) => D.reduce((a, d) => a + days[d][f], 0), all = Object.keys(days).sort(), answered = all.filter(d => days[d].n);
@@ -941,7 +941,7 @@ function stats() {
   for (const d of answered) { const k = weekly ? Math.floor(ago(d) / 7) : ago(d); if (weekly && k > 11) continue; const b = B[k] ??= { k, n: 0, p: 0 }; b.n += days[d].n; b.p += days[d].p; }
   const points = Object.values(B).sort((a, b) => b.k - a.k).map(b => ({ n: b.n, v: Math.round(100 * b.p / b.n), t: weekly ? b.k ? plural(b.k, "week") + " ago" : "This week" : b.k ? b.k === 1 ? "Yesterday" : new Date(day(-b.k) + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "Today", x: -b.k }));
   return { time: sum(all, "s"), week: sum(back(7), "s"), n: sum(all, "n"), pct: Math.round(100 * sum(all, "p") / (sum(all, "n") || 1)), points, weekly,
-    top: Object.entries(by).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, s]) => [lesson(id), s]), weak: weak.sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]) };
+    top: Object.entries(by).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, s]) => [lesson(id), s]), weak: weak.sort((a, b) => a.ok / a.n - b.ok / b.n || b.n - a.n) };
 }
 const span = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
 function lineChart(P) {
@@ -957,7 +957,8 @@ function statsPage() {
   accountFrame("stats", `<ul class="figs">${fig("time", span(S.time), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "post learned" : "posts learned")}</ul>
     <div class="twin"><section><h2>Are you improving?</h2>${P.length > 1 ? `<p id="readout" class="soft">${esc(say(last))}</p>${lineChart(P)}` : `<p class="soft">Answer questions on two different days and your progress shows here.</p>`}</section>
     <section><h2>Where your time goes</h2>${S.top.length ? `<ol class="bars">${S.top.map(([l, s]) => `<li><a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a><span class="soft">${span(s)}</span><i style="width:${Math.max(2, 100 * s / max).toFixed(1)}%"></i></li>`).join("")}</ol>` : `<p class="soft">Your top topics show here once you've read or practised for a minute.</p>`}</section></div>
-    ${S.weak.length ? `<p class="again">Worth another look: ${S.weak.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}</p>` : ""}`);
+    ${S.weak.length ? `<section class="again"><h2>Worth another look</h2><p class="soft">Posts where fewer than 70% of your flashcard answers were right, lowest first.</p>
+      <ul class="scroller" tabindex="0" aria-label="Worth another look">${S.weak.map(({ l, n, ok }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${ok} of ${n} right</span></a></li>`).join("")}</ul></section>` : ""}`);
   main.querySelectorAll("[data-pt]").forEach(r => { const on = () => { $("#readout").textContent = say(P[+r.dataset.pt]); main.querySelectorAll(".line circle").forEach((c, i) => c.classList.toggle("on", i === +r.dataset.pt)); }; r.onpointerenter = on; r.onclick = on; });
 }
 
