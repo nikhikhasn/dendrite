@@ -85,7 +85,7 @@ async function signedIn(u) {
   } catch (e) { console.warn(e); if (me?.id === u.id) { status(true); stuck = true; if (gated === "wait") route(true); } }
 }
 async function logOut() {
-  if (!backend) { tab.set(DEMO, null); localStorage.removeItem("dendrite-key-asked"); leave(); return; }
+  if (!backend) { tab.set(DEMO, null); for (const k of ["dendrite-key-asked", DEMOKEY, AIOFF]) localStorage.removeItem(k); chooseAI(); leave(); return; }
   runFlush(); await Promise.all([...dirty].map(push).filter(Boolean));
   if (dirty.size && !await sure("Log out before everything is saved?", "Some changes haven't reached your account yet. They stay in this browser until you log in again.", "Log out")) return;
   const old = shelf, clean = !dirty.size;
@@ -110,6 +110,7 @@ function deleteAccount() {
   no.onclick = () => d.close(); d.oncancel = e => { if (busy) e.preventDefault(); }; d.onclose = () => d.remove();
   d.querySelector("form").onsubmit = async e => {
     e.preventDefault(); if (busy || !same(box.value)) return;
+    if (!backend) { d.close(); toast("In this demo, nothing is deleted"); return; }
     busy = yes.disabled = no.disabled = box.disabled = true; err.hidden = true; yes.textContent = "Deleting";
     runFlush(); const old = shelf;
     try { await backend.deleteAccount(); }
@@ -178,15 +179,17 @@ const gapFor = (box, r) => r === 0 ? 1 : r === 1 ? GAPS[box] : GAPS[Math.min(GAP
 const badge = () => { const n = dueCards().length; $("#due").hidden = !n; $("#due").textContent = n; };
 
 /* ---------- AI: optional everywhere ----------
-   Inside claude.ai it runs on the visitor's own Claude plan. On the hosted site it comes from the visitor's own key,
+   Inside claude.ai the site is a demo of itself with a key: the key is an example, "Save key" and "Remove key" switch it
+   on and off, and the AI runs on the visitor's own Claude plan. On the hosted site it comes from the visitor's own key,
    or else from the site's server function. Without any of them `sample` is null, and everything else still works. */
 let sample = null, canSearch = false, claudeAI = null;
-const AIKEY = "dendrite-ai-key", ownKey = () => { const k = ls.get(AIKEY); return k?.key && window.dendriteAI.PROVIDERS[k.provider] ? k : null; };
+const AIKEY = "dendrite-ai-key", DEMOKEY = "dendrite-demo-key", EXAMPLE = "example-key-1234";
+const ownKey = () => { const d = inClaude && ls.get(DEMOKEY), k = inClaude ? d !== "none" && { provider: d || "claude", key: EXAMPLE } : ls.get(AIKEY); return k?.key && window.dendriteAI.PROVIDERS[k.provider] ? k : null; };
 /* the "Use AI" switch in Settings. Until someone touches it, it's on only where there is an AI to use. */
-const AIOFF = "dendrite-ai-off", aiOn = () => { const v = ls.get(AIOFF); return v == null ? inClaude || !!ownKey() || !!window.DENDRITE?.ai?.siteUrl : !v; };
+const AIOFF = "dendrite-ai-off", aiOn = () => { const v = ls.get(AIOFF); return v == null ? !!ownKey() || !!window.DENDRITE?.ai?.siteUrl : !v; };
 function chooseAI() {
-  const mine = !inClaude && window.DENDRITE?.ai?.ownKeys !== false && ownKey();
-  sample = !aiOn() ? null : inClaude ? claudeAI : mine ? window.dendriteAI.own(mine.provider, mine.key) : !backend || me ? window.dendriteAI.site(() => backend?.token?.()) : null;
+  const mine = window.DENDRITE?.ai?.ownKeys !== false && ownKey();
+  sample = !aiOn() ? null : inClaude ? mine && claudeAI || null : mine ? window.dendriteAI.own(mine.provider, mine.key) : !backend || me ? window.dendriteAI.site(() => backend?.token?.()) : null;
   canSearch = inClaude ? !!sample?.webSearch : !!sample;
 }
 async function connectClaude() {
@@ -879,7 +882,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveT
 const DEMO = "dendrite-demo-login", person = () => me || (!backend && tab.get(DEMO)) || null;
 let known = !backend, stuck = false, gated = null, drawn = null;
 const myName = () => data.profile?.name || "";
-const needsKeyStep = () => ls.get(AIOFF) !== 1 && !ownKey() && !window.DENDRITE?.ai?.siteUrl && window.DENDRITE?.ai?.ownKeys !== false && !ls.get("dendrite-key-asked");
+const needsKeyStep = () => ls.get(AIOFF) !== 1 && (inClaude || !ownKey()) && !window.DENDRITE?.ai?.siteUrl && window.DENDRITE?.ai?.ownKeys !== false && !ls.get("dendrite-key-asked");
 /* draws the step that comes before the page they asked for, and says which one it was */
 function gate(h) {
   if (!known) return waitPage();
@@ -897,12 +900,14 @@ function who() {
 }
 const initial = n => ([...n.trim()][0] || "?").toUpperCase();
 const G = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
-const doorway = inner => { main.innerHTML = `<section class="door"><div class="doorway">${inner}</div>${backend ? "" : `<p class="preview"><strong>Preview.</strong> Accounts aren't connected yet, so this doesn't log anyone in.</p>`}</section>`; };
+const doorway = inner => { main.innerHTML = `<section class="door"><div class="doorway">${inner}</div>${backend ? "" : `<p class="preview"><strong>Demo.</strong> This copy doesn't log anyone in.</p>`}</section>`; };
 function waitPage() { main.innerHTML = `<section class="door"><p role="status" class="sr">Loading your progress</p></section>`; return "wait"; }
+/* the privacy page is only on the hosted site */
+const privacy = cls => backend ? `<p class="${cls}"><a href="privacy.html">Privacy</a></p>` : inClaude ? `<p class="${cls}"><a href="https://dendrite-zeta.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy</a></p>` : "";
 function loginPage() {
   doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Short lessons on AI and machine learning, with flashcards and real-life questions that help you remember them.</p>
     <div id="gbox"${backend?.googleButton ? "" : " hidden"}></div><button type="button" class="google" id="google"${backend?.googleButton ? " hidden" : ""}>${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>
-    ${backend ? `<p class="small soft"><a href="privacy.html">Privacy</a></p>` : ""}`);
+    ${privacy("small soft")}`);
   const failed = err => { console.warn(err); if ($("#google")) { $("#google").disabled = false; $("#loginErr").hidden = false; $("#loginErr").textContent = "That didn't work. Try again."; } };
   /* Google's own button first, and ours if it can't load */
   const ours = () => { if ($("#gbox")) { $("#gbox").hidden = true; $("#google").hidden = false; } };
@@ -924,8 +929,8 @@ function namePage() {
 }
 /* the key form, used after logging in and on the account page */
 const keyForm = () => { const P = window.dendriteAI.PROVIDERS; return `<form id="keyForm" autocomplete="off"><div class="choice" role="radiogroup" aria-label="Whose key is it?">${Object.entries(P).map(([id, p], i) => `<label><input type="radio" name="provider" value="${id}" ${i ? "" : "checked"}><span>${p.name}</span></label>`).join("")}</div>
-  <label for="aikey">API key</label><input id="aikey" type="password" spellcheck="false" autocomplete="off" ${inClaude ? `readonly value="example-key-only"` : `maxlength="300" placeholder="${P.claude.hint}"`} aria-describedby="keyHelp">
-  <p class="small soft" id="keyHelp">${inClaude ? "This is an example. In the preview you can't enter a real key." : `Kept only in this browser and sent only to <span id="prov">Claude</span>. <a id="getKey" href="${P.claude.site}">Get a key</a>`}</p><p class="err" id="keyErr" role="alert" hidden></p>
+  <label for="aikey">API key</label><input id="aikey" type="password" spellcheck="false" autocomplete="off" ${inClaude ? `readonly value="${EXAMPLE}"` : `maxlength="300" placeholder="${P.claude.hint}"`} aria-describedby="keyHelp">
+  <p class="small soft" id="keyHelp">${inClaude ? "This demo uses an example key, and AI runs on your Claude plan." : `Kept only in this browser and sent only to <span id="prov">Claude</span>. <a id="getKey" href="${P.claude.site}">Get a key</a>`}</p><p class="err" id="keyErr" role="alert" hidden></p>
   <div class="row"><button>Save key</button></div></form>`; };
 function wireKey(done) {
   const f = $("#keyForm"); if (!f) return;
@@ -933,7 +938,7 @@ function wireKey(done) {
   f.onchange = () => { if (!inClaude) { $("#aikey").placeholder = P[now()].hint; $("#prov").textContent = P[now()].name; $("#getKey").href = P[now()].site; } };
   f.onsubmit = e => {
     e.preventDefault(); const key = $("#aikey").value.trim(), say = t => { $("#keyErr").hidden = false; $("#keyErr").textContent = t; };
-    if (inClaude) { done("In the preview, no key is saved"); return; }
+    if (inClaude) { ls.set(DEMOKEY, now()); ls.set(AIOFF, null); chooseAI(); done("Example key saved"); return; }
     if (key.length < 15 || /\s/.test(key)) return say("That doesn't look like a full API key.");
     ls.set(AIKEY, { provider: now(), key }); ls.set(AIOFF, null); if (!ownKey()) return say("This browser blocks saving, so the key can't be kept.");
     chooseAI(); done(`${P[now()].name} key saved in this browser`);
@@ -942,7 +947,7 @@ function wireKey(done) {
 function keyPage() {
   doorway(`<h1>Have an AI key?</h1><p>It's optional. With a key, AI marks your typed answers by meaning, searches arXiv and writes new posts. Everything else works without one.</p>${keyForm()}<button type="button" class="textlink" id="skipKey">Skip for now</button>`);
   const done = () => { ls.set("dendrite-key-asked", 1); onward(); };
-  $("#skipKey").onclick = done; wireKey(t => { done(); toast(t); });
+  $("#skipKey").onclick = () => { if (inClaude) { ls.set(DEMOKEY, "none"); chooseAI(); } done(); }; wireKey(t => { done(); toast(t); });
   return "key";
 }
 
@@ -970,21 +975,21 @@ function accountFrame(on, inner) {
 const setting = (ic, title, body, act = "") => `<div class="set">${IC[ic]}<div><h2>${title}</h2>${body}</div>${act}</div>`;
 const GAINS = "With your own AI key, Dendrite can write a post on any topic you choose, mark your answers by meaning, create new scenarios and search all of arXiv. Everything else works without one.";
 function settingsPage(renaming) {
-  const p = person(), k = !inClaude && ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false, on = aiOn();
+  const p = person(), k = ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false, on = aiOn();
   accountFrame("settings", `<div class="sets">
     ${renaming === true ? setting("name", "Name", `<form id="nameForm" class="row"><input id="myname" aria-label="Your name" maxlength="40" autocomplete="given-name" required value="${esc(myName())}"><button>Save</button></form>`)
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
-    ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(an example until accounts are connected)</span>`}</p>`)}
-    ${backend && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
+    ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(example)</span>`}</p>`)}
+    ${(backend || inClaude) && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.${inClaude ? ` <span class="soft">(only the website sends them)</span>` : ""}</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
     ${setting("moon", "Dark mode", "", `<label class="flip"><input type="checkbox" role="switch" id="darkSwitch" aria-label="Dark mode" ${window.dendriteTheme.dark() ? "checked" : ""}></label>`)}
-    ${setting("ai", "AI", `<p>${!inClaude && !k && own && !window.DENDRITE?.ai?.siteUrl ? GAINS + (on ? "" : " Turn on Use AI to add a key.") : !on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "AI isn't available on this site."}</p>
-      ${own || inClaude || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
-      ${!on ? "" : inClaude ? `<details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>` : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
-    <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div>${backend?.deleteAccount ? `<div class="set"><button type="button" class="textlink" id="deleteMe">${IC.bin}Delete account</button></div>` : ""}</div>${backend ? `<p class="small"><a href="privacy.html">Privacy</a></p>` : ""}`);
+    ${setting("ai", "AI", `<p>${!k && own && !window.DENDRITE?.ai?.siteUrl ? GAINS + (on ? "" : " Turn on Use AI to add a key.") : !on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.${inClaude ? ` <span class="soft">(an example: this demo runs on your Claude plan)</span>` : ""}` : sample ? "AI is included on this site. You can use your own key if you prefer." : "AI isn't available on this site."}</p>
+      ${own || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
+      ${!on ? "" : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
+    <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div>${backend?.deleteAccount || inClaude ? `<div class="set"><button type="button" class="textlink" id="deleteMe">${IC.bin}Delete account</button></div>` : ""}</div>${privacy("small")}`);
   if ($("#rename")) $("#rename").onclick = () => { settingsPage(true); $("#myname").select(); };
   if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
   $("#logout").onclick = logOut; if ($("#deleteMe")) $("#deleteMe").onclick = deleteAccount;
-  if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
+  if ($("#dropKey")) $("#dropKey").onclick = () => { inClaude ? ls.set(DEMOKEY, "none") : localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
   $("#darkSwitch").onchange = e => window.dendriteTheme.set(e.target.checked);
   if ($("#mailSwitch")) $("#mailSwitch").onchange = e => put("reminders", { ...data.reminders, on: e.target.checked });
   if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); settingsPage(); $("#aiSwitch").focus(); };
