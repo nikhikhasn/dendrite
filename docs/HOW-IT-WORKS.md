@@ -9,7 +9,7 @@ Each page has an address after the `#`, such as `#learn` or `#lesson-attention`.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
 - **Test**: flashcards and real-life scenarios.
-- **Account**, the circle with the person's initial: Settings (name, email, AI key, log out) and Stats.
+- **Account**, the circle with the person's initial: Settings (name, email, reminder emails, AI key, log out) and Stats.
 
 ## Logging in
 
@@ -57,6 +57,8 @@ Progress is one flat list of small documents, each with a name:
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |
 | `log-<month>-<browser>` | Time spent and answers per day, and time per post. Each browser has its own, so two devices never overwrite each other |
+| `reminders` | Whether they want reminder emails, and their time zone |
+| `reminded` | The day of their last reminder email |
 | `lesson-<id>` | A post written by AI for this person |
 
 It's always kept in the browser first, in `localStorage` under `dendrite`, or `dendrite:<user id>` once signed in. With a backend, each change is also sent there. Changes that couldn't be sent are remembered and sent the next time the site connects.

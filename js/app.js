@@ -17,7 +17,8 @@ const here = () => location.hash.slice(1) || "home";
 
 /* ---------- storage ----------
    One flat map of small documents: "state-<lesson>", "paper-<arXiv id>", "hist-<lesson>", "lesson-<id>" (written by AI),
-   "try-<time>", "profile" (the name they chose), "log-<month>-<browser>" (time spent and answers, for the stats).
+   "try-<time>", "profile" (the name they chose), "log-<month>-<browser>" (time spent and answers, for the stats),
+   "reminders" (reminder emails on or off, and their time zone), "reminded" (the day of the last one).
    Always kept in this browser. Inside claude.ai it is also synced to the artifact's database, and on the hosted
    site to the backend in config.js, if there is one. `col` is whichever of the two is connected. */
 const KEY = "dendrite", inClaude = !!window.claude?.use, backend = !inClaude && window.DENDRITE?.backend || null;
@@ -61,6 +62,7 @@ function take(next, c) {
   const changed = shown(next) !== shown(data), first = !col;
   data = next; col = c; keep(); status(); badge();
   if (first) dirty.forEach(push);
+  if (first && backend) { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (zone && data.reminders?.zone !== zone) put("reminders", { on: data.reminders?.on !== false, zone }); }
   if (gated === "wait" || (gated === "name" && myName()) || (changed && !busy())) route(true);
 }
 /* the hosted site: the backend says who is signed in. Each person's progress has its own place in this browser. */
@@ -891,6 +893,7 @@ const IC = {
   stats: icon(`<path d="M5 20v-7M12 20V4M19 20v-11"/>`),
   name: icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.800-6.500 8-6.500s7.400 2.100 8 6.500"/>`),
   mail: icon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`),
+  bell: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
   out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
   time: icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>`),
@@ -909,6 +912,7 @@ function settingsPage(renaming) {
     ${renaming === true ? setting("name", "Name", `<form id="nameForm" class="row"><input id="myname" aria-label="Your name" maxlength="40" autocomplete="given-name" required value="${esc(myName())}"><button>Save</button></form>`)
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
     ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(an example until accounts are connected)</span>`}</p>`)}
+    ${backend && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
     ${setting("ai", "AI", `<p>${!on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "Add a key to have AI mark answers by meaning, search arXiv and write new posts."}</p>
       ${own || inClaude || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
       ${!on ? "" : inClaude ? `<details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>` : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
@@ -917,6 +921,7 @@ function settingsPage(renaming) {
   if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
   $("#logout").onclick = logOut;
   if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
+  if ($("#mailSwitch")) $("#mailSwitch").onchange = e => put("reminders", { ...data.reminders, on: e.target.checked });
   if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); status(); settingsPage(); $("#aiSwitch").focus(); };
   wireKey(t => { settingsPage(); toast(t); });
 }
@@ -1005,6 +1010,12 @@ function route(soft, back) {
   else if (h === "test-cards") startDeck();
   else if (h.startsWith("test-cards-") || h.startsWith("test-repeat-")) { const id = h.replace(/^test-(cards|repeat)-/, ""); st(id) && lesson(id) ? startDeck(id, h.startsWith("test-repeat-")) : flashHub(); }
   else if (h === "test-scenarios") { if (sc?.result && !back) sc = null; scenarioPage(); }
+  else if (h.startsWith("test-retry-")) { /* a link from a reminder email: one scenario of one lesson */
+    const [, id, n] = h.match(/^test-retry-(.+)-(\d+)$/) || [], s = st(id) && lesson(id)?.scenarios[n];
+    if (s) sc = { s, topic: lesson(id).title, id };
+    if (trail.length) { trail.at(-1).h = "test-scenarios"; saveTrail(); }
+    location.replace("#test-scenarios"); return;
+  }
   else if (h === "learn") learnPage();
   else if (h === "account-stats") statsPage();
   else if (h === "account") settingsPage();

@@ -11,6 +11,7 @@ create table public.docs (
 alter table public.docs enable row level security;
 revoke all on public.docs from anon;
 grant select, insert, update, delete on public.docs to authenticated;
+grant select, insert, update on public.docs to service_role;  -- for the reminder emails (api/reminders.mjs)
 
 -- Everyone can reach their own rows and nobody else's.
 create policy "own rows" on public.docs for all to authenticated

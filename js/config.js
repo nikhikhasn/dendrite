@@ -5,6 +5,9 @@ window.DENDRITE = {
      examples/backend-supabase.js (copied to js/backend.js) is one, and docs/BACKEND.md explains how to connect it. */
   backend: null,
 
+  /* Set to true once reminder emails are set up. It shows their switch in Settings. See docs/REMINDERS.md. */
+  reminders: false,
+
   ai: {
     /* The address of your own server function that holds an AI key for the whole site, such as "/api/ai".
        Leave it empty until you have one. See docs/AI.md. */

@@ -1,0 +1,8 @@
+{
+  "name": "dendrite",
+  "private": true,
+  "description": "Only the reminder emails (api/reminders.mjs) need this. The site itself has no build step.",
+  "dependencies": {
+    "nodemailer": "10.6.7"
+  }
+}
