@@ -1,6 +1,6 @@
 /* The picture on the home page and in the map on the Learn page: a neuron that grows into a network.
    centre > parent topics > lessons > the posts under a lesson, plus blue links between related lessons.
-   Home draws only what has been read; the map draws everything, with unread dots hollow. seen (0 to 1) is how much of it has been
+   Home draws what has been read and the posts it hangs from; the map draws everything. Unread dots are hollow. seen (0 to 1) is how much of it has been
    reviewed: at 0 it is thin and pale. strength (0 to 1) makes a branch bolder.
    drawNetwork(svg, tree, { onPick, open }) where open means that a click leaves the page, and tree is
    { hubs: [{ id, name, strength, seen, rel, lessons: [{ id, name, strength, seen, rel, kids: [{ id, name, strength, seen, rel }] }] }] } */
@@ -61,11 +61,11 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
   const world = svg.querySelector(".world"), names = svg.querySelector(".names");
 
   function body() {
-    let solid = "", pale = "", faint = "", links = "", dots = ""; const add = (n, d) => { if (n.seen) solid += d; else if (n.read) pale += d; else faint += d; }, dot = (n, r) => { dots += `<path class="dot ${n.seen ? "full" : n.read || !open ? "half" : "none"}" data-dot="${esc(n.id)}" d="${soma(n.p, r, n.id)}"/>`; };
+    let solid = "", pale = "", faint = "", links = "", dots = ""; const add = (n, d) => { if (n.seen) solid += d; else if (n.read) pale += d; else faint += d; }, dot = (n, r) => { dots += `<path class="dot ${n.seen ? "full" : n.read ? "half" : "none"}" data-dot="${esc(n.id)}" d="${soma(n.p, r, n.id)}"/>`; };
     const seen = new Set();
     for (const l of nodes) for (const id of l.rel) {
       const m = find(id), key = [l.id, id].sort().join();
-      if (!m || m === l.up || l === m.up || m === l.top || l === m.top || (l.up && l.up === m.up) || seen.has(key)) continue; seen.add(key);
+      if (!m || m === l.up || l === m.up || m === l.top || l === m.top || (l.up && l.up === m.up) || seen.has(key) || (!open && !(l.read && m.read))) continue; seen.add(key);
       const c = { x: (l.p.x + m.p.x) / 2 * .55, y: (l.p.y + m.p.y) / 2 * .55 };
       links += `<path data-ends="${esc(l.id)} ${esc(m.id)}" d="M${f(l.p.x)} ${f(l.p.y)}Q${f(c.x)} ${f(c.y)} ${f(m.p.x)} ${f(m.p.y)}"/>`;
     }

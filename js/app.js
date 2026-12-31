@@ -208,11 +208,12 @@ const smallNeuron = () => { const r = rng(42); return `<svg viewBox="-150 -120 3
 
 /* ---------- home: the network ---------- */
 let net = null, picked = null;
-/* what has been read, for the home page; everything there is, for the map on the Learn page */
+/* what has been read, for the home page; everything there is, for the map on the Learn page.
+   Home also needs the unread post that a read one hangs from. It is drawn as unread until it is learned itself. */
 function tree(all) {
   const hubs = new Map(), node = l => ({ id: l.id, name: l.short || l.title, read: !!st(l.id), strength: strength(l), seen: reviewed(l), rel: l.rel || [] });
-  for (const l of all ? lessons() : learned().reverse()) {
-    if (l.under && (all || st(l.under))) continue; // drawn as a leaf of its lesson
+  for (const l of all ? lessons() : new Set(learned().reverse().map(l => lesson(l.under) || l))) {
+    if (lesson(l.under)) continue; // drawn as a leaf of its lesson
     /* a lesson whose parent has no post yet grows straight from the centre */
     const h = l.hub ? l : hubFor(l.parent), key = h ? h.id : "~" + l.id;
     if (!hubs.has(key)) hubs.set(key, h ? { ...node(h), name: h.parent, lessons: [] } : { bare: true, name: key, rel: [], lessons: [] });
@@ -226,8 +227,9 @@ function homePage() {
     <div id="intro"><h1>Rewire your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you read grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
-    ${L.length ? `<p class="key">A branch is light once you've read the post, and bold once you've reviewed its flashcards. ${L.length > 1 ? "Blue lines join related topics." : ""}</p>` : ""}</div></section>`;
+    ${L.length ? `<p class="key">A branch is light once you've read the post, and bold once you've reviewed its flashcards. </p>` : ""}</div></section>`;
   net?.stop(); net = window.drawNetwork($("#net"), T, { onPick: showPick });
+  if (L.length) $(".key").append([$("#net .none") && "Hollow dots are posts you haven't read.", $("#net .links path") && "Blue lines join related topics."].filter(Boolean).join(" "));
   if (picked && net.has(picked)) showPick(picked); else picked = null;
 }
 function showPick(id) {
