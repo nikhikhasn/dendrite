@@ -27,7 +27,7 @@ Answers from before the stats existed are included as far as they were kept, whi
 
 ## Review schedule
 
-A post counts as learned in two ways: pressing "I've learned this", or writing a short answer in the box at the end (at least eight letters). Opening its flashcards before that is only practice, and nothing is saved.
+A post counts as learned in two ways: pressing "I've learned this", or writing a short answer in the box at the end (at least eight letters). Its flashcards stay locked until then.
 
 What people write is kept, and they can edit it when they open the post again. "Mark as unlearned" takes the post off the network, out of the dictionary and out of the tests and reminder emails. Their sentences and past answers are kept, and its review dates come back if they learn it again.
 

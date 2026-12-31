@@ -27,7 +27,7 @@ nav a[aria-current]{font-weight:700;box-shadow:inset 0 -3px var(--on)}
 #due{background:var(--on);color:#fff;border-radius:99px;font-size:13px;padding:1px 8px;font-weight:700}
 
 button,.btn{font:700 16px/1.2 var(--ui);min-height:46px;padding:11px 20px;border:2px solid var(--blue);background:var(--blue);color:var(--onblue);border-radius:6px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-button:hover,.btn:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:default}
+button:hover,.btn:hover{filter:brightness(1.12)}button:disabled,button[aria-disabled=true]{opacity:.5;cursor:default}button[aria-disabled=true]:hover{filter:none}
 .quiet{background:transparent;color:var(--blue)}
 .hero .btn{background:var(--on);border-color:var(--on);color:#fff}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0}
