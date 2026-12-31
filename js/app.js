@@ -344,9 +344,10 @@ function opening() {
   play.onclick = v.onclick = toggle; sound.onclick = () => { v.muted = !v.muted; if (!v.muted && v.paused) toggle(); };
   const track = v.textTracks[0], says = o.querySelector("#says");
   if (track) { track.mode = "hidden"; track.oncuechange = () => { says.textContent = [...track.activeCues || []].map(c => c.text.replace(/<[^>]*>/g, "")).join("\n"); }; }
-  let shut = false;
+  let shut = false, keyed = false; // the outline around the screen's edge is for people using the keyboard, not for everyone who comes back
+  o.addEventListener("keydown", () => keyed = true, true); for (const e of ["pointerdown", "wheel", "touchstart"]) o.addEventListener(e, () => keyed = false, { capture: true, passive: true });
   o.gone = () => { clearTimeout(wait); v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; document.documentElement.classList.remove("still"); };
-  const up = o.up = () => { if (shut) return; shut = true; clearTimeout(wait); v.pause(); o.style.transform = o.style.transition = ""; o.classList.remove("down"); setTimeout(() => { if (o.isConnected) { const held = o.contains(document.activeElement); o.gone(); if (held) $("#pull")?.focus({ preventScroll: true }); } }, calm ? 0 : 560); };
+  const up = o.up = () => { if (shut) return; shut = true; clearTimeout(wait); v.pause(); o.style.transform = o.style.transition = ""; o.classList.remove("down"); setTimeout(() => { if (o.isConnected) { const held = o.contains(document.activeElement); o.gone(); const b = held && $("#pull"); if (b) { if (!keyed) { b.classList.add("calm"); b.onblur = b.onkeydown = () => b.classList.remove("calm"); } b.focus({ preventScroll: true }); } } }, calm ? 0 : 560); };
   /* follows the finger or the mouse on its way down */
   o.hold = y => { o.style.transition = "none"; o.style.transform = `translateY(calc(-100% + ${Math.min(y, innerHeight)}px))`; };
   /* Browsers allow sound only after a click or a tap, and after a scroll it would come as a surprise */
