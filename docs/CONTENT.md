@@ -48,3 +48,4 @@ The lessons are plain JavaScript in the `lessons` folder. `index.html` loads `le
 - Flashcards need four options of about the same length. The wrong ones should be mistakes people really make. The right one comes first, and the page shuffles them.
 - Give each card and scenario generous keywords, since they do the marking when there's no AI.
 - Add new cards at the end. Never reorder existing ones.
+- The quiz at the end of a post has its own questions in `quiz: [{ q, o, a }]`: the question, four options with the right one first, and a short explanation. Those for the Fundamentals are in `lessons/basics/quizzes.js`. They mustn't repeat a flashcard. A post without `quiz` uses its flashcards. Here, too, new ones go at the end.
