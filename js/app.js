@@ -989,7 +989,8 @@ function route(soft, back) {
   if (gated) { $("#backbar").hidden = true; if (soft !== true) scrollTo(0, 0); return; }
   const tab = h.startsWith("dict") ? "dictionary" : h.startsWith("test") ? "test" : h === "research" ? "research" : h === "learn" || h.startsWith("lesson-") ? "learn" : h.startsWith("account") ? "account" : "home";
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  $("#backbar").hidden = h === "home";
+  /* the pages in the menu need no Back, only the pages inside them do */
+  $("#backbar").hidden = /^(home|learn|dictionary|research|test|account|account-stats)$/.test(h) || tab === "home" || (tab === "test" && !learned().length);
   if (h.startsWith("lesson-")) lessonPage(h.slice(7));
   else if (h === "dictionary") dictPage();
   else if (h === "research") researchPage();
