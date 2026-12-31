@@ -16,7 +16,8 @@ const tab = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } cat
 const here = () => location.hash.slice(1) || "home";
 
 /* ---------- storage ----------
-   One flat map of small documents: "state-<lesson>", "paper-<arXiv id>", "hist-<lesson>", "lesson-<id>" (written by AI),
+   One flat map of small documents: "state-<lesson>", "paper-<arXiv id>", "hist-<lesson>", "words-<lesson>" (their own
+   sentences), "was-<lesson>" (review dates of a post marked as unlearned), "lesson-<id>" (written by AI),
    "try-<time>", "profile" (the name they chose), "log-<month>-<browser>" (time spent and answers, for the stats),
    "reminders" (reminder emails on or off, and their time zone), "reminded" (the day of the last one).
    Always kept in this browser. Inside claude.ai it is also synced to the artifact's database, and on the hosted
@@ -158,7 +159,9 @@ const ready = c => !seen(c.s) || c.s.due <= day(); // a first review counts at a
 const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAPS.length)));
 const avg = (l, f) => { const c = st(l.id)?.cards || []; return c.length ? c.reduce((a, x) => a + f(x), 0) / c.length : 0; };
 const strength = l => avg(l, grown), reviewed = l => avg(l, s => seen(s) ? 1 : 0);
-function learn(l) { put("state-" + l.id, { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) }); }
+/* unlearning sets the review dates aside in "was-<lesson>", so learning the post again picks up where it was */
+function unlearn(l) { put("was-" + l.id, st(l.id)); put("state-" + l.id, null); }
+function learn(l) { const was = data["was-" + l.id]; if (was) put("was-" + l.id, null); put("state-" + l.id, was || { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) }); }
 function rate(c, r) {
   const s = JSON.parse(JSON.stringify(st(c.l.id)));
   let box = c.s.box;
@@ -415,20 +418,35 @@ function lessonPage(id) {
   finish(l);
   if ($("#enrich")) $("#enrich").onclick = async e => {
     e.target.disabled = true; $("#enrichMsg").textContent = "Dendrite is researching this. It can take a few minutes, so keep the page open.";
-    try { await enrich(l); if (location.hash === "#lesson-" + id) { const y = scrollY; lessonPage(id); scrollTo(0, y); } }
+    try { await enrich(l); if (location.hash === "#lesson-" + id) { runFlush(); const y = scrollY; lessonPage(id); scrollTo(0, y); } }
     catch (err) { console.warn(err); if ($("#enrichMsg")) { $("#enrichMsg").textContent = why(err); $("#enrich").disabled = false; } }
   };
 }
+/* A post counts as learned after "I've learned this" or an answer in their own words, and in no other way.
+   A stray key or two isn't an answer. What they wrote is kept in "words-<lesson>", also after "Mark as unlearned",
+   and what was already there never marks a post by itself: only something newly typed does. */
+const isAnswer = t => (t.match(/[\p{L}\p{N}]/gu) || []).length >= 8;
 function finish(l) {
-  const box = $("#finish"), s = st(l.id), nx = nextUp();
-  if (!s) {
-    box.innerHTML = `<h3>Before you go, say it back</h3><p style="margin-top:8px">Look away and explain ${esc(l.title.toLowerCase() === l.title ? l.title : l.short || l.title)} in two sentences, out loud or below. Struggling to recall is what makes it stick.</p><label for="recall">In my own words (optional, not saved)</label><textarea id="recall" rows="3"></textarea><p class="row" style="margin-top:14px"><button id="mark">I've learned this</button><button class="quiet" id="toCards">Go to flashcards</button></p><p class="small soft" style="margin:10px 0 0">Both add this post to your network, dictionary and tests. The flashcards are optional.</p>`;
-    $("#mark").onclick = () => { learn(l); finish(l); box.scrollIntoView({ block: "center" }); };
-    $("#toCards").onclick = () => { learn(l); location.hash = "test-cards-" + l.id; };
-  } else {
-    box.innerHTML = `<h3>In your dictionary</h3><p style="margin-top:8px">${reviewed(l) ? `Next flashcards for this post: ${when(s.cards.map(c => c.due).sort()[0])}.` : "Its flashcards are ready whenever you like. Your first review turns this branch bold."}</p><div class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="btn quiet" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${lesson(l.under) ? `<a class="btn quiet" href="#lesson-${esc(l.under)}">Back to ${esc(lesson(l.under).short || lesson(l.under).title)}</a>` : ""}<button class="quiet" id="unmark">Undo learned</button></div>`;
-    let sure = false;
-    $("#unmark").onclick = e => { if (!sure) { sure = true; e.target.textContent = "Remove it and its review history?"; return; } put("state-" + l.id, null); put("hist-" + l.id, null); finish(l); };
+  const box = $("#finish"), s = st(l.id), nx = nextUp(), up = lesson(l.under), K = "words-" + l.id;
+  const field = `<label for="recall">In my own words</label><textarea id="recall" rows="3" maxlength="3000">${esc(data[K]?.text || "")}</textarea>`;
+  box.innerHTML = s
+    ? `<h3>In your dictionary</h3><p style="margin-top:8px">${reviewed(l) ? `Next flashcards for this post: ${when(s.cards.map(c => c.due).sort()[0])}.` : "Its flashcards are ready whenever you like. Your first review turns this branch bold."}</p>${field}<p class="row" style="margin-top:14px"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}<button class="textlink" id="unmark">Mark as unlearned</button></p>`
+    : `<h3>Before you go, say it back</h3><p style="margin-top:8px">Look away and explain ${esc(l.title.toLowerCase() === l.title ? l.title : l.short || l.title)} in two sentences, out loud or below. Struggling to recall is what makes it stick.</p>${field}<p class="row" style="margin-top:14px"><button id="mark">I've learned this</button><button class="quiet" id="toCards">Go to flashcards</button></p>`;
+  const wrote = $("#recall"), show = () => { finish(l); box.scrollIntoView({ block: "center" }); };
+  const save = () => {
+    flush.delete(save);
+    const text = wrote.value.trim(); if (text === (data[K]?.text || "")) return;
+    put(K, text ? { at: Date.now(), text } : null);
+    if (!st(l.id) && isAnswer(text)) learn(l);
+  };
+  let pressing = false; // a button in this box is being pressed, so it must not be redrawn under the pointer
+  box.onpointerdown = e => { pressing = !!e.target.closest("button,a"); };
+  wrote.oninput = () => { flush.add(save); pressing = false; }; // kept even if they leave the page straight from the box
+  wrote.onchange = () => { save(); if (!s && st(l.id) && !pressing) finish(l); };
+  if (s) $("#unmark").onclick = () => { save(); unlearn(l); show(); };
+  else {
+    $("#mark").onclick = () => { save(); if (!st(l.id)) learn(l); show(); };
+    $("#toCards").onclick = () => { save(); location.hash = "test-cards-" + l.id; };
   }
 }
 
@@ -613,9 +631,10 @@ let deck = null;
 const DECK = "dendrite-deck";
 const saveDeck = () => tab.set(DECK, { ...deck, now: undefined, list: deck.list.map(({ l, i, retry, was, extra }) => ({ id: l.id, i, retry, was, extra })) });
 function resumeDeck(at) {
+  const was = deck?.at === at ? deck : tab.get(DECK); if (was?.topic && !!was.trial !== !st(was.topic)) return false; // learned or undone since
   if (deck?.at !== at) {
     const d = tab.get(DECK); if (d?.at !== at) return false;
-    const all = cards(), list = d.list.map(({ id, i, ...x }) => { const c = all.find(c => c.l.id === id && c.i === i); return c && { ...c, ...x }; });
+    const all = d.topic ? cardsOf(d.topic) : cards(), list = d.list.map(({ id, i, ...x }) => { const c = all.find(c => c.l.id === id && c.i === i); return c && { ...c, ...x }; });
     if (!list.length || list.includes(undefined)) return false;
     deck = { ...d, list };
     /* already answered before the reload: move on, so it isn't counted twice */
@@ -627,9 +646,11 @@ function resumeDeck(at) {
 const SHAPES = ["▲", "◆", "●", "■"], NAMES = ["Not this time", "Partly right", "Right"];
 const picks = c => Array.isArray(c.o) && c.o.length === 4;
 const modeOf = c => !picks(c) ? "type" : c.retry ? (c.was === "pick" ? "type" : "pick") : (c.s.box + c.i + deck.shift) % 2 ? "type" : "pick";
+/* the cards of one post. Before the post is learned they can be practised too, and then nothing at all is kept. */
+const cardsOf = id => st(id) ? cards().filter(c => c.l.id === id) : (lesson(id)?.cards || []).map((c, i) => ({ ...c, l: lesson(id), i, s: { box: 0, due: day() } }));
 /* topic: only this post. repeat: extra practice, which never changes the network or the review dates */
 function startDeck(topic, repeat) {
-  const all = cards().filter(c => !topic || c.l.id === topic), R = repeat ? [] : all.filter(ready), practice = !R.length;
+  const all = topic ? cardsOf(topic) : cards(), trial = !!topic && !st(topic), R = repeat || trial ? [] : all.filter(ready), practice = !R.length;
   /* a mixed round takes one card from each topic in turn. A topic with nothing due still gets a question,
      marked extra: it is practice and never changes the network or the review dates. */
   if (!topic) {
@@ -640,11 +661,12 @@ function startDeck(topic, repeat) {
     deck = { at: here(), topic, practice, shift: practice ? Math.round(Math.random()) : 0, i: 0, first: [], list: shuffle(list) };
     return deal();
   }
-  deck = { at: here(), topic, practice, shift: practice ? Math.round(Math.random()) : 0, i: 0, first: [], list: shuffle(shuffle(practice ? all : R).sort((a, b) => practice || a.s.due === b.s.due ? 0 : a.s.due < b.s.due ? -1 : 1).slice(0, topic ? 20 : 10)) };
+  deck = { at: here(), topic, practice, trial, shift: practice ? Math.round(Math.random()) : 0, i: 0, first: [], list: shuffle(shuffle(practice ? all : R).sort((a, b) => practice || a.s.due === b.s.due ? 0 : a.s.due < b.s.due ? -1 : 1).slice(0, topic ? 20 : 10)) };
   deal();
 }
 /* keep the latest answer to each card. A correction replaces it, a new round adds to the count */
 function record(c, r, n) {
+  if (deck.trial) return;
   const k = "hist-" + c.l.id, items = { ...(data[k]?.items || {}) };
   n.was ??= items[c.i] || { n: 0, ok: 0 };
   items[c.i] = { r, ans: String(n.skipped ? "" : n.mode === "pick" ? n.picked || "" : n.text).slice(0, 600), at: Date.now(), ...(n.verdict.by === "none" ? { by: "none" } : {}), n: n.was.n + 1, ok: n.was.ok + (r === 2 ? 1 : 0) };
@@ -671,7 +693,7 @@ function cardPage() {
   ${ask}
   ${n.open ? `<div class="note" role="status"><h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}${next}</p></div>
   <div class="row"><button id="nextC">Next card</button>${n.skipped ? "" : n.mode === "pick" ? (v.r === 2 ? `<button class="quiet" data-set="1">I guessed</button>` : "") : n.waiting ? "" : (v.by === "none" ? [2, 0] : [2, 1, 0].filter(x => x !== v.r)).map(x => `<button class="quiet" data-set="${x}">${v.by === "none" ? x ? "I had it right" : "I missed it" : ["Mark wrong", "Mark partly right", "Mark right"][x]}</button>`).join("")}<a href="#lesson-${esc(c.l.id)}" style="padding:10px">Reread the lesson</a></div>`
-    : `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button><span class="small soft">${n.mode === "pick" ? "Decide on your answer before you read the options. Keys 1 to 4 work too." : "Press Enter to check."}</span></p>`}</div>`;
+    : `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button>${n.mode === "pick" ? "" : `<span class="small soft">Press Enter to check.</span>`}</p>`}</div>`;
   main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => pick(+b.dataset.k));
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { n.waiting = false; settle(+b.dataset.set, "me"); });
   if ($("#dunno")) $("#dunno").onclick = () => { n.skipped = true; settle(0, "me"); };
@@ -728,12 +750,12 @@ function scoreHtml(right, partly, wrong) {
 function deckDone() {
   const d = deck, left = cards().filter(ready).length, more = left && !d.practice, done = d.first.length, n = r => d.first.filter(x => x === r).length, l = d.topic && lesson(d.topic);
   const weak = [...new Set(d.list.filter((c, i) => !c.retry && d.first[i] < 2).map(c => c.l))];
-  if (d.list[0]) openTopic = d.list[0].l.id;
+  if (d.list[0] && !d.trial) openTopic = d.list[0].l.id;
   const reread = weak.filter(x => x !== l).slice(0, 4), more1 = more ? `<button id="again">Review ${Math.min(10, left)} more</button>` : d.practice ? `<button id="again">Practise again</button>` : "";
   main.innerHTML = `<div class="narrow"><h1>${done ? "Session done" : "Nothing due"}</h1>
     ${done ? scoreHtml(n(2), n(1), n(0)) : ""}
-    <p class="soft">${done ? d.practice ? "This was extra practice, so your network and review dates stay the same." : l ? `${esc(l.short || l.title)} is now bold in your network.` : n(0) ? "Missed cards come back tomorrow." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
-    <div class="row onward">${more1}<a class="textlink" href="#test-past">See answers</a>${l ? `<a class="textlink" href="#lesson-${esc(l.id)}">Read the post</a>` : ""}<a class="textlink" href="#test-flashcards">All flashcards</a></div></div>`;
+    <p class="soft">${done ? d.trial ? "This was practice, so nothing was saved. To add this post to your network, choose “I've learned this” at the end of it." : d.practice ? "This was extra practice, so your network and review dates stay the same." : l ? `${esc(l.short || l.title)} is now bold in your network.` : n(0) ? "Missed cards come back tomorrow." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
+    <div class="row onward">${more1}${d.trial ? "" : `<a class="textlink" href="#test-past">See answers</a>`}${l ? `<a class="textlink" href="#lesson-${esc(l.id)}">Read the post</a>` : ""}<a class="textlink" href="#test-flashcards">All flashcards</a></div></div>`;
   if ($("#again")) $("#again").onclick = () => more ? startDeck() : startDeck(d.topic, true);
 }
 addEventListener("keydown", e => {
@@ -1029,21 +1051,22 @@ function route(soft, back) {
   if (gated) { $("#backbar").hidden = true; if (soft !== true) scrollTo(0, 0); return; }
   const tab = h.startsWith("dict") ? "dictionary" : h.startsWith("test") ? "test" : h === "research" ? "research" : h === "learn" || h.startsWith("lesson-") ? "learn" : h.startsWith("account") ? "account" : "home";
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  const solo = !!lesson(h.match(/^test-(?:cards|repeat)-(.+)/)?.[1]); // the cards of one post, learned or not
   /* the pages in the menu need no Back, only the pages inside them do */
-  $("#backbar").hidden = /^(home|learn|dictionary|research|test|account|account-stats)$/.test(h) || tab === "home" || (tab === "test" && !learned().length);
+  $("#backbar").hidden = /^(home|learn|dictionary|research|test|account|account-stats)$/.test(h) || tab === "home" || (tab === "test" && !solo && !learned().length);
   if (h.startsWith("lesson-")) lessonPage(h.slice(7));
   else if (h === "dictionary") dictPage();
   else if (h === "research") researchPage();
   else if (h === "test") testPage();
-  else if (h.startsWith("test-") && !learned().length) testPage();
+  else if (h.startsWith("test-") && !solo && !learned().length) testPage();
   else if (h === "test-flashcards") flashHub();
   else if (h === "test-real") sceneHub();
   else if (h === "test-past") pastCards();
   else if (h === "test-past-scenarios") pastScenarios();
-  else if (back && /^test-(cards|practice|repeat)/.test(h) && resumeDeck(h)) { /* same card, or the same result */ }
+  else if ((back || soft === true) && /^test-(cards|practice|repeat)/.test(h) && resumeDeck(h)) { /* same card, or the same result */ }
   else if (h === "test-practice") startDeck(null, true);
   else if (h === "test-cards") startDeck();
-  else if (h.startsWith("test-cards-") || h.startsWith("test-repeat-")) { const id = h.replace(/^test-(cards|repeat)-/, ""); st(id) && lesson(id) ? startDeck(id, h.startsWith("test-repeat-")) : flashHub(); }
+  else if (h.startsWith("test-cards-") || h.startsWith("test-repeat-")) { const id = h.replace(/^test-(cards|repeat)-/, ""); lesson(id) ? startDeck(id, h.startsWith("test-repeat-")) : flashHub(); }
   else if (h === "test-scenarios") { if (sc?.result && !back) sc = null; scenarioPage(); }
   else if (h.startsWith("test-retry-")) { /* a link from a reminder email: one scenario of one lesson */
     const [, id, n] = h.match(/^test-retry-(.+)-(\d+)$/) || [], s = st(id) && lesson(id)?.scenarios[n];

@@ -27,7 +27,11 @@ Answers from before the stats existed are included as far as they were kept, whi
 
 ## Review schedule
 
-Reading a post and marking it as learned makes its flashcards due the next day. After that, each card moves along these gaps, in days:
+A post counts as learned in two ways: pressing "I've learned this", or writing a short answer in the box at the end (at least eight letters). Opening its flashcards before that is only practice, and nothing is saved.
+
+What people write is kept, and they can edit it when they open the post again. "Mark as unlearned" takes the post off the network, out of the dictionary and out of the tests and reminder emails. Their sentences and past answers are kept, and its review dates come back if they learn it again.
+
+Learning a post makes its flashcards due the next day. After that, each card moves along these gaps, in days:
 
 1, 3, 7, 16, 35, 90, 180
 
@@ -54,6 +58,8 @@ Progress is one flat list of small documents, each with a name:
 | `profile` | The name they chose |
 | `state-<lesson>` | When a post was learned, and the gap and due date of each of its cards |
 | `hist-<lesson>` | Past flashcard answers |
+| `words-<lesson>` | What they wrote about the post in their own words |
+| `was-<lesson>` | The review dates of a post marked as unlearned, used again if they learn it again |
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |
 | `log-<month>-<browser>` | Time spent and answers per day, and time per post. Each browser has its own, so two devices never overwrite each other |
