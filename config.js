@@ -1,0 +1,21 @@
+/* Settings for the hosted site. Everything here is public, so never put a secret key in this file.
+   The site works with these empty: progress stays in the browser, and typed answers are marked by keywords. */
+window.DENDRITE = {
+  /* Sign-in and saved progress. Leave this as null: a backend file loaded after this one sets it.
+     examples/backend-supabase.js is one, and docs/BACKEND.md explains how to connect it. */
+  backend: null,
+
+  ai: {
+    /* The address of your own server function that holds an AI key for the whole site, such as "/api/ai".
+       Leave it empty until you have one. See docs/AI.md. */
+    siteUrl: "",
+    /* Let people use their own AI key. It is kept in their browser and sent only to the provider they choose. */
+    ownKeys: true,
+    /* small marks flashcards and scenarios, large writes lessons and finds papers */
+    models: {
+      claude: { small: "claude-haiku-5-5", large: "claude-sonnet-5-6" },
+      openai: { small: "gpt-6-luna", large: "gpt-6.2-sol" },
+      gemini: { small: "gemini-3.8-flash", large: "gemini-3.8-flash" }
+    }
+  }
+};
