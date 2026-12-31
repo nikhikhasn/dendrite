@@ -4,7 +4,7 @@
 
 Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `js/app.js` draws the page that matches, so the server only ever sends one `index.html`.
 
-- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been read. It's light at first and gets bolder with each successful review. On a first visit a short intro video plays here, and swiping or scrolling up shows the network. "Watch the intro" plays it again.
+- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been learned. It's light at first and gets bolder with each successful review. Blue lines to related topics show only for the topic that is pointed at or tapped. On a first visit a short intro video plays here, and swiping or scrolling up shows the network. "Watch the intro" plays it again.
 - **Learn**: fundamentals first, then the advanced lessons, as a list or a map. Subtopics are optional and sit in a dropdown under their lesson.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
@@ -33,7 +33,18 @@ Answers from before the stats existed are included as far as they were kept, whi
 
 ## Review schedule
 
-A post counts as learned only when someone presses "I've learned this" at the end of it. Its flashcards stay locked until then.
+A post counts as learned only when someone passes the quiz at the end of it, with at least 80% right. Its flashcards stay locked until then. They can try as often as they like, and any post can be opened at any time.
+
+- The quiz uses the post's own `quiz` questions (`lessons/basics/quizzes.js`). A post without any uses its flashcards. Up to 10 are asked, in a new order each time. A wrong pick doesn't show the right answer until the quiz is passed.
+- **With its own quiz**, a post's flashcards are its six cards, which are new to the person, plus every quiz question they ever missed.
+- **Without one**, the flashcards are the questions they missed, or all six if they missed none.
+- The number beside Test counts decks with cards due, one deck per post.
+
+On Learn a ring shows how far they are: a third once the post is opened, two thirds once its end has been on screen, full once it's learned.
+
+## Highlights and comments
+
+Selecting text in a post offers Highlight and Comment. They are private and saved in the account. Each one keeps its words and their place in the text (`marks-<lesson>`), so it finds them again if the post is edited. If the words are gone, it stays in the list "My highlights" at the end of the post.
 
 What people write is kept, and they can edit it when they open the post again. "Mark as unlearned", at the end of the post or in its "⋯" menu in the dictionary, takes the post off the network, out of the dictionary and out of the tests and reminder emails. Their sentences and past answers are kept, and its review dates come back if they learn it again.
 
@@ -68,7 +79,9 @@ Progress is one flat list of small documents, each with a name:
 | `profile` | The name they chose |
 | `state-<lesson>` | When a post was learned, and the gap and due date of each of its cards |
 | `hist-<lesson>` | Past flashcard answers |
-| `words-<lesson>` | What they wrote about the post in their own words |
+| `post-<lesson>` | When they opened the post, whether they reached its end, and their quiz results and missed questions |
+| `marks-<lesson>` | Their highlights and comments |
+| `words-<lesson>` | What they wrote about the post in their own words, from before there was a quiz |
 | `was-<lesson>` | The review dates of a post marked as unlearned, used again if they learn it again |
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |

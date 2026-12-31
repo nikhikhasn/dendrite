@@ -15,10 +15,12 @@ function inOrder(L) {
   return own.filter(l => !l.hub || !own.some(x => !x.hub && hub(x) === l)).flatMap(l => { const h = !l.hub && hub(l), first = h && !done.has(h); if (first) done.add(h); return [...(first ? [h] : []), l]; });
 }
 
+/* which questions are this person's flashcards, as deckOf in js/app.js */
+const deckOf = (l, s) => [...l.cards.map((c, i) => ({ ...c, s: s.cards[i], i })).filter(c => l.quiz || !s.skip?.includes(c.i)), ...Object.keys(s.quiz || {}).filter(k => l.quiz?.[k]).map(k => ({ ...l.quiz[k], s: s.quiz[k] }))];
 export function waiting({ docs, lessons, today }) {
   const read = lessons.filter(l => docs["state-" + l.id]);
   /* flashcards whose review date has come, the topic with the most of them first */
-  const cards = read.map(l => ({ l, due: l.cards.filter((c, i) => (docs["state-" + l.id].cards[i]?.due || today) <= today) }))
+  const cards = read.map(l => ({ l, due: deckOf(l, docs["state-" + l.id]).filter(c => (c.s?.due || today) <= today) }))
     .filter(x => x.due.length).sort((a, b) => b.due.length - a.due.length);
   /* the first post on the Learn page that isn't read yet. Optional subtopics are never pushed. */
   const post = inOrder(lessons).find(l => !docs["state-" + l.id]);
@@ -27,8 +29,8 @@ export function waiting({ docs, lessons, today }) {
   for (const k in docs) if (k.startsWith("try-")) { const t = docs[k]; if (!(last[t.q]?.at > t.at)) last[t.q] = t; }
   const scenario = Object.values(last).filter(t => t.score < 70 && daysTo(new Date(t.at).toISOString().slice(0, 10), today) >= 7).sort((a, b) => a.score - b.score)
     .map(t => { const l = read.find(l => l.scenarios.some(s => s.q === t.q)); return l && { l, n: l.scenarios.findIndex(s => s.q === t.q), q: t.q, score: t.score }; }).find(Boolean);
-  const lastSeen = Object.keys(docs).filter(k => k.startsWith("state-")).map(k => docs[k]).flatMap(s => [s.on, ...s.cards.map(c => c.seen)]).filter(Boolean).sort().at(-1);
-  const late = read.flatMap(l => docs["state-" + l.id].cards).map(c => daysTo(c.due || today, today)).filter(d => d >= 0);
+  const lastSeen = Object.keys(docs).filter(k => k.startsWith("state-")).map(k => docs[k]).flatMap(s => [s.on, ...s.cards.map(c => c.seen), ...Object.values(s.quiz || {}).map(c => c.seen)]).filter(Boolean).sort().at(-1);
+  const late = read.flatMap(l => deckOf(l, docs["state-" + l.id])).map(c => daysTo(c.s?.due || today, today)).filter(d => d >= 0);
   return { cards, post, scenario, late, away: lastSeen ? daysTo(lastSeen, today) : 99 };
 }
 

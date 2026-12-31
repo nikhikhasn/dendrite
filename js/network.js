@@ -134,8 +134,9 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
   /* the view glides from v to goal; scale and position move together, so the point under the pointer stays put */
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let goal = v;
-  /* with everything drawn, all the links at once would be a tangle, so the map shows those of one topic at a time */
-  const point = n => { over = n; world.querySelectorAll(".dot").forEach(p => p.classList.toggle("up", !!n && p.dataset.dot === n.id)); if (open) world.querySelectorAll(".links path").forEach(p => p.classList.toggle("on", !!n && p.dataset.ends.split(" ").includes(n.id))); mark(); };
+  /* all the links at once would be a tangle, so only those of the topic pointed at show, and on Home also those of the open one, for phones */
+  const tie = () => { const ids = open ? [over?.id] : [over?.id, sel?.id]; world.querySelectorAll(".links path").forEach(p => p.classList.toggle("on", p.dataset.ends.split(" ").some(x => ids.includes(x)))); };
+  const point = n => { over = n; world.querySelectorAll(".dot").forEach(p => p.classList.toggle("up", !!n && p.dataset.dot === n.id)); tie(); mark(); };
   const draw = () => { world.setAttribute("transform", `translate(${f(v.x)} ${f(v.y)}) scale(${v.s.toFixed(4)})`); label(); svg.classList.toggle("zoomed", v.s > fitS * 1.02); };
   const step = () => {
     const near = Math.abs(goal.s - v.s) < .001 && Math.hypot(goal.x - v.x, goal.y - v.y) < .4;
@@ -157,7 +158,7 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     if (s < fitS) return go(around(s), now);
     go({ s, x: cx - (cx - goal.x) * s / goal.s, y: cy - (cy - goal.y) * s / goal.s }, now);
   };
-  const pick = (id, now) => { const all = whole(); sel = id ? find(id) || null : null; go(sel ? box(sel.lessons ? [O, sel.p, ...sel.lessons.map(l => l.p)] : sel.up ? [sel.up.p, sel.p] : sel.kids.length ? [sel.p, ...sel.kids.map(u => u.p)] : [O, sel.p], W < 520 ? 70 : 130, 1.5) : all, now); if (!frame) label(); };
+  const pick = (id, now) => { const all = whole(); sel = id ? find(id) || null : null; tie(); go(sel ? box(sel.lessons ? [O, sel.p, ...sel.lessons.map(l => l.p)] : sel.up ? [sel.up.p, sel.p] : sel.kids.length ? [sel.p, ...sel.kids.map(u => u.p)] : [O, sel.p], W < 520 ? 70 : 130, 1.5) : all, now); if (!frame) label(); };
 
   /* drag to move, scroll or pinch to zoom; a plain click picks a topic */
   const touch = new Map(); let moved = 0, gapWas = 0;
