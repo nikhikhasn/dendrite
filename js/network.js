@@ -88,9 +88,10 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     world.innerHTML = `<g class="links">${links}</g>${[["faint", faint], ["pale", pale], ["solid", solid + soma(O, 31, "root")]].map(([k, d]) => `<g class="${k}">${d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join("")}</g>`).join("")}<circle class="core" cx="3" cy="-2" r="9"/>${dots}`
       + tops.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="32" data-id="${esc(l.id)}"/>`).join("") + lessons.map(l => `<circle class="hit" cx="${f(l.p.x)}" cy="${f(l.p.y)}" r="30" data-id="${esc(l.id)}"/>`).join("") + kids.map(u => `<circle class="hit" cx="${f(u.p.x)}" cy="${f(u.p.y)}" r="20" data-id="${esc(u.id)}"/>`).join("");
   }
-  /* names keep one size at any zoom; when two would collide the more important one stays */
+  /* names keep one size at any zoom, except a little smaller when the map is zoomed out past the whole network.
+     When two would collide the more important one stays. */
   function label() {
-    const boxes = [], out = [], fs = W < 520 ? 13 : 15, at = p => ({ x: p.x * v.s + v.x, y: p.y * v.s + v.y });
+    const boxes = [], out = [], full = W < 520 ? 13 : 15, fs = Math.max(Math.min(full, 11.5), full * Math.min(1, v.s / fitS)), at = p => ({ x: p.x * v.s + v.x, y: p.y * v.s + v.y });
     const put = (text, p, a, o = {}) => {
       if (!text) return;
       const q = at(p), size = o.size || fs, w = text.length * size * .56 + 8, c = Math.cos(a), gap = (o.gap || 14) * Math.min(1.3, v.s) + 4;
@@ -148,10 +149,12 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     return { s, x: W / 2 - (x1 + x2) / 2 * s, y: H / 2 - (y1 + y2) / 2 * s };
   };
   const whole = () => { const b = box([O, ...tree.hubs.map(h => h.p), ...lessons.flatMap(l => [l.p, ...l.kids.map(u => u.p)])], W < 520 ? 34 : 76, 1.25); fitS = b.s; return b; };
-  /* zooming all the way out settles on the whole network and closes the open topic */
+  /* zooming out settles on the whole network and closes the open topic. The map on the Learn page goes a little further out than that. */
+  const least = () => fitS * (open ? .75 : 1), around = s => { const b = whole(); return { s, x: W / 2 + (b.x - W / 2) * s / b.s, y: H / 2 + (b.y - H / 2) * s / b.s }; };
   const zoom = (k, cx = W / 2, cy = H / 2, now) => {
     const s = Math.min(3.5, goal.s * k);
-    if (k < 1 && s <= fitS * 1.01) return sel ? onPick(null) : go(whole(), now);
+    if (k < 1 && s <= fitS * 1.01) return sel ? onPick(null) : go(around(Math.max(least(), s)), now);
+    if (s < fitS) return go(around(s), now);
     go({ s, x: cx - (cx - goal.x) * s / goal.s, y: cy - (cy - goal.y) * s / goal.s }, now);
   };
   const pick = (id, now) => { const all = whole(); sel = id ? find(id) || null : null; go(sel ? box(sel.lessons ? [O, sel.p, ...sel.lessons.map(l => l.p)] : sel.up ? [sel.up.p, sel.p] : sel.kids.length ? [sel.p, ...sel.kids.map(u => u.p)] : [O, sel.p], W < 520 ? 70 : 130, 1.5) : all, now); if (!frame) label(); };
@@ -183,18 +186,19 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
   svg.addEventListener("pointermove", e => { if (e.pointerType === "touch" || touch.size) return; const n = under(e) || null; if (n !== over) point(n); });
   svg.onpointerleave = e => { if (over && e.pointerType !== "touch") point(null); };
   svg.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-  /* scroll up zooms in, scroll down zooms out. Once the whole network shows, scrolling down moves the page as usual,
-     and scrolling back up returns to the top before it zooms. One gesture never does both. */
+  /* scroll up zooms in, scroll down zooms out. Once it can't go further out, or while the bottom of the map is still off the screen,
+     scrolling down moves the page as usual, and scrolling back up returns to the top before it zooms. One gesture never does both. */
   let last = 0, dir = 0, zooming = false;
   svg.addEventListener("wheel", e => {
     const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1), pinch = e.ctrlKey || e.metaKey; if (!d) return;
-    const out = goal.s <= fitS * 1.02 && !sel;
-    if (e.timeStamp - last > 220 || Math.sign(d) !== dir) zooming = pinch || !(out && (d > 0 || scrollY > 60));
+    const low = svg.getBoundingClientRect().bottom > innerHeight + 2, fits = goal.s <= fitS * 1.02 && !sel;
+    const page = d > 0 ? fits && (low || goal.s <= least() * 1.02) : fits && goal.s > fitS * .98 && scrollY > 60;
+    if (e.timeStamp - last > 220 || Math.sign(d) !== dir) zooming = pinch || !page;
     last = e.timeStamp; dir = Math.sign(d); if (!zooming) return;
     e.preventDefault(); const r = svg.getBoundingClientRect();
     zoom(Math.exp(-Math.max(-150, Math.min(150, d)) * (pinch ? .01 : .0022)), e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
-  svg.onkeydown = e => { const k = { "+": 1.35, "=": 1.35, "-": .74, "0": .001 }[e.key]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); zoom(k); } };
+  svg.onkeydown = e => { const k = { "+": 1.35, "=": 1.35, "-": .74, "0": 1 }[e.key]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (k !== 1) zoom(k); else if (sel) onPick(null); else go(whole()); } };
 
   const size = () => { const w = svg.clientWidth, h = svg.clientHeight; if (!w || !h || (w === W && h === H)) return; W = w; H = h; layout(tree, W / H); body(); pick(sel?.id, true); };
   const sizeWatch = new ResizeObserver(size); sizeWatch.observe(svg); size();
