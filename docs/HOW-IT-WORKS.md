@@ -4,16 +4,22 @@
 
 Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `js/app.js` draws the page that matches, so the server only ever sends one `index.html`.
 
-- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been read. It's light at first and gets bolder with each successful review.
+- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been read. It's light at first and gets bolder with each successful review. On a first visit a short intro video plays here, and swiping or scrolling up shows the network. "Watch the intro" plays it again.
 - **Learn**: fundamentals first, then the advanced lessons, as a list or a map. Subtopics are optional and sit in a dropdown under their lesson.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
 - **Test**: flashcards and real-life scenarios.
 - **Account**, the circle with the person's initial: Settings (name, email, reminder emails, dark mode, AI key, log out, delete account) and Stats.
 
+## The intro video
+
+Replace `media/intro.mp4` (H.264, landscape, a few MB at most) and `media/intro.jpg` (the picture shown while it loads), keeping the names. The paths are under `intro` in `js/config.js`, where you can also add a captions file (.vtt). It starts muted, because browsers don't let a video start with sound. If `video` is empty or can't load, Home opens on the network. The current one is a test video.
+
 ## Logging in
 
-Everyone needs an account, so without a log-in every address shows the log-in page. Someone new is then asked what they'd like to be called, and can add an AI key or skip that. After that they land on Home. A reload later on keeps them on the page they're on.
+New visitors can look around without an account. Their progress is kept in their browser. A pop-up asks them to log in once they have done the flashcards of a first post, learned a second post or opened a third one, and from then on they need an account (`mustLogin` in `js/app.js`). When they log in, what they did so far moves into the account.
+
+Someone new is then asked what they'd like to be called, and can add an AI key or skip that. After that they land on Home. A reload later on keeps them on the page they're on.
 
 Without a backend this is a preview. Nobody is really logged in, the email is an example, and the log-in lasts until the browser tab is closed.
 
@@ -79,6 +85,6 @@ It's always kept in the browser first, in `localStorage` under `dendrite`, or `d
 
 ## Inside claude.ai
 
-The same files also run as a claude.ai artifact. There, progress is saved in the artifact's own database and AI runs on the visitor's Claude plan, so `js/config.js` isn't used. The site notices this by itself.
+The same files also run as a claude.ai artifact. There, progress is saved in the artifact's own database and AI runs on the visitor's Claude plan, so only the `intro` part of `js/config.js` is used. The site notices this by itself.
 
 Progress made inside claude.ai doesn't move to a hosted copy by itself. There's no transfer yet.

@@ -10,7 +10,7 @@ It's plain HTML, CSS and JavaScript. There is no build step and nothing to insta
 python3 -m http.server
 ```
 
-Run this in the project folder, then open http://localhost:8000. Everyone needs to log in with Google, so you'll see the log-in page first. To log in on your own computer, that address has to be [allowed in Supabase](docs/BACKEND.md). Answers are marked by keywords.
+Run this in the project folder, then open http://localhost:8000. You can look around before logging in with Google. To log in on your own computer, that address has to be [allowed in Supabase](docs/BACKEND.md). Answers are marked by keywords.
 
 ## What's optional
 
@@ -38,6 +38,7 @@ Run this in the project folder, then open http://localhost:8000. Everyone needs 
 index.html          the page itself, which loads everything else
 privacy.html        what the site saves about people, readable without logging in
 css/styles.css      the design. The colors are at the top
+media/              the intro video on the home page, and its first picture
 js/
   app.js            pages, review schedule, saving, log-in, stats
   network.js        the home page network and the map

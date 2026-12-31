@@ -23,7 +23,14 @@ const here = () => location.hash.slice(1) || "home";
    Always kept in this browser. Inside claude.ai it is also synced to the artifact's database, and on the hosted
    site to the backend in config.js, if there is one. `col` is whichever of the two is connected. */
 const KEY = "dendrite", inClaude = !!window.claude?.use, backend = !inClaude && window.DENDRITE?.backend || null;
-let me = null, shelf = KEY; // who is signed in, and the name under which this browser keeps their progress
+/* People can look around before they log in. What they do then is kept under GUEST in this browser, and moves into
+   the account when they log in. Inside claude.ai logging in is only acted out, so that it can be shown. */
+const GUEST = inClaude ? "dendrite-guest" : KEY, DEMO = "dendrite-demo-login", demo = inClaude ? ls : tab;
+/* progress saved on claude.ai before there was a guest there: that person counts as logged in */
+if (inClaude && !demo.get(DEMO) && Object.keys(ls.get(KEY) || {}).length) demo.set(DEMO, { name: "", email: "learner@example.com" });
+let me = null; // who is signed in
+const person = () => me || (!backend && demo.get(DEMO)?.email && demo.get(DEMO)) || null;
+let shelf = inClaude && person() ? KEY : GUEST; // the name under which this browser keeps their progress
 let data = ls.get(shelf) || {}, dirty = new Set(ls.get(shelf + "-unsynced") || []), col = null;
 const chain = {};
 const keep = () => { ls.set(shelf, data); ls.set(shelf + "-unsynced", [...dirty]); };
@@ -45,20 +52,31 @@ function status(failed) {
   if (failed && !unsynced) toast("Saved in this browser, but not to your account yet. It will be tried again.");
   unsynced = !!failed;
 }
+let unlink = null, carried = null; // carried: what a guest did, on its way into the account
 async function connect() {
+  unlink?.(); unlink = null; const mine = demo.get(DEMO), gone = () => demo.get(DEMO)?.at !== mine?.at || !person();
   try {
     const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
     const id = db && user && await user.id();
-    if (!id) return;
+    if (!id || gone()) { if (!id) absorb({}); return; }
     const c = db.collection("data/users/" + id);
-    c.onSnapshot(s => {
-      if (s.metadata?.fromCache) return;
+    const stop = c.onSnapshot(s => {
+      if (s.metadata?.fromCache || gone()) return;
       const next = {};
       s.docs.forEach(d => { next[d.id] = JSON.parse(JSON.stringify(d.data())); });
-      take(next, c);
+      absorb(next); take(next, c);
     }, e => { console.warn(e); status(true); });
+    if (typeof stop === "function") unlink = stop;
   } catch (e) { console.warn("No sync here", e); }
 }
+/* what someone did before logging in moves into the account. The account wins where both have something. */
+function absorb(next) {
+  const before = carried; carried = null; if (!before) return;
+  for (const k in before) { const to = k.startsWith("log-") && (next[k] || data[k]) ? k + uid() : k; if (!next[to] && !data[to]) { data[to] = before[k]; dirty.add(to); } }
+  keep(); for (const k of [GUEST, GUEST + "-unsynced"]) if (GUEST !== shelf) localStorage.removeItem(k);
+}
+/* the copy in this browser, or the one in memory where the browser doesn't keep anything */
+const guestWork = () => { ls.set("dendrite-can-save", 1); return ls.get("dendrite-can-save") === 1 ? ls.get(GUEST) : person() ? null : data; };
 /* what the account holds, plus anything changed here that hasn't reached it yet */
 function take(next, c) {
   dirty.forEach(k => { if (data[k]) next[k] = data[k]; else delete next[k]; });
@@ -73,19 +91,29 @@ function take(next, c) {
 async function signedIn(u) {
   if (u ? me?.id === u.id && col : !me) return;
   const same = me?.id === u?.id; stuck = false;
-  runFlush(); col = null; me = u || null; shelf = u ? KEY + ":" + u.id : KEY;
+  runFlush(); if (u && !same) carried = guestWork();
+  col = null; me = u || null; shelf = u ? KEY + ":" + u.id : KEY;
   data = ls.get(shelf) || {}; dirty = new Set(ls.get(shelf + "-unsynced") || []);
   if (!same) { deck = sc = null; chooseAI(); who(); badge(); status(); route(true); }
   if (!u) return;
   try {
-    const next = await backend.load(), before = ls.get(KEY); if (me?.id !== u.id) return;
-    /* what was learned here before signing in moves into the account; the account wins where both have something */
-    if (before) { for (const k in before) { const to = k.startsWith("log-") && (next[k] || data[k]) ? k + uid() : k; if (!next[to] && !data[to]) { data[to] = before[k]; dirty.add(to); } } keep(); localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-unsynced"); }
+    const next = await backend.load(); if (me?.id !== u.id) return;
+    absorb(next);
     take(next, { doc: k => ({ set: v => backend.save(k, v), delete: () => backend.remove(k) }) });
   } catch (e) { console.warn(e); if (me?.id === u.id) { status(true); stuck = true; if (gated === "wait") route(true); } }
 }
+function demoLogin() {
+  runFlush(); if (inClaude) carried = guestWork();
+  demo.set(DEMO, { name: "", email: "learner@example.com", at: Date.now() });
+  if (inClaude) { shelf = KEY; data = ls.get(KEY) || {}; dirty = new Set(ls.get(KEY + "-unsynced") || []); deck = sc = null; chooseAI(); badge(); connect(); }
+  onward();
+}
 async function logOut() {
-  if (!backend) { tab.set(DEMO, null); for (const k of ["dendrite-key-asked", DEMOKEY, AIOFF]) localStorage.removeItem(k); chooseAI(); leave(); return; }
+  if (!backend) {
+    runFlush(); demo.set(DEMO, { out: 1 }); for (const k of ["dendrite-key-asked", DEMOKEY, AIOFF]) localStorage.removeItem(k);
+    if (inClaude) { unlink?.(); unlink = col = null; shelf = GUEST; data = ls.get(GUEST) || {}; dirty = new Set(); deck = sc = null; badge(); }
+    chooseAI(); leave(); return;
+  }
   runFlush(); await Promise.all([...dirty].map(push).filter(Boolean));
   if (dirty.size && !await sure("Log out before everything is saved?", "Some changes haven't reached your account yet. They stay in this browser until you log in again.", "Log out")) return;
   const old = shelf, clean = !dirty.size;
@@ -95,7 +123,7 @@ async function logOut() {
 /* leave nothing behind on a shared computer */
 function clearBrowser(old) {
   if (old) { localStorage.removeItem(old); localStorage.removeItem(old + "-unsynced"); }
-  for (const k of [AIKEY, DRAFT, "dendrite-hunt", "dendrite-topic", "dendrite-key-asked", AIOFF]) localStorage.removeItem(k);
+  for (const k of [AIKEY, DRAFT, "dendrite-hunt", "dendrite-topic", "dendrite-key-asked", AIOFF, PEEKED]) localStorage.removeItem(k);
   sessionStorage.removeItem(DECK); hunt = null; chooseAI(); leave();
 }
 /* asks people to type their name first. The button works only once it matches. */
@@ -125,7 +153,7 @@ addEventListener("storage", e => {
   if (e.key === shelf + "-unsynced") JSON.parse(e.newValue).forEach(k => dirty.add(k));
   if (e.key === shelf) { data = JSON.parse(e.newValue); badge(); if (document.hidden && !busy()) route(true); }
 });
-/* back to the log-in page, which the next visitor leaves for Home */
+/* back to Home, as someone who is only looking around */
 function leave() { trail = []; who(); go("home"); }
 const uid = () => Math.random().toString(36).slice(2, 6).padEnd(4, "0");
 const canon = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
@@ -184,7 +212,7 @@ const badge = () => { const n = dueCards().length; $("#due").hidden = !n; $("#du
    or else from the site's server function. Without any of them `sample` is null, and everything else still works. */
 let sample = null, canSearch = false, claudeAI = null;
 const AIKEY = "dendrite-ai-key", DEMOKEY = "dendrite-demo-key", EXAMPLE = "example-key-1234";
-const ownKey = () => { const d = inClaude && ls.get(DEMOKEY), k = inClaude ? d !== "none" && { provider: d || "claude", key: EXAMPLE } : ls.get(AIKEY); return k?.key && window.dendriteAI.PROVIDERS[k.provider] ? k : null; };
+const ownKey = () => { const d = inClaude && ls.get(DEMOKEY), k = inClaude ? person() && d !== "none" && { provider: d || "claude", key: EXAMPLE } : ls.get(AIKEY); return k?.key && window.dendriteAI.PROVIDERS[k.provider] ? k : null; };
 /* the "Use AI" switch in Settings. Until someone touches it, it's on only where there is an AI to use. */
 const AIOFF = "dendrite-ai-off", aiOn = () => { const v = ls.get(AIOFF); return v == null ? !!ownKey() || !!window.DENDRITE?.ai?.siteUrl : !v; };
 function chooseAI() {
@@ -229,13 +257,54 @@ function tree(all) {
 function homePage() {
   const L = learned(), nx = nextUp(), n = dueCards().length, T = tree();
   main.innerHTML = `<section class="hero home"><div>
-    <div id="intro"><h1>Rewire your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you read grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
+    <div id="intro"><h1>Rewire your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you read grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}${INTRO.video ? `<button type="button" class="textlink" id="replay">Watch the intro</button>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
     ${L.length ? `<p class="key">A branch is light once you've read the post, and bold once you've reviewed its flashcards. </p>` : ""}</div></section>`;
+  if ($("#replay")) $("#replay").onclick = () => opening(true);
   net?.stop(); net = window.drawNetwork($("#net"), T, { onPick: showPick });
   if (L.length) $(".key").append([$("#net .none") && "Hollow dots are posts you haven't read.", $("#net .links path") && "Blue lines join related topics."].filter(Boolean).join(" "));
   if (picked && net.has(picked)) showPick(picked); else picked = null;
+  opening();
+}
+/* ---------- the opening video ----------
+   Covers the home page until it is swiped up, for people who haven't seen it and haven't learned anything yet.
+   The file is set in config.js. Browsers only start a video by themselves without sound, so there's a button for sound. */
+const INTRO = window.DENDRITE?.intro || {}, SEEN = "dendrite-intro-seen";
+const CLIP = {
+  play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>`,
+  sound: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg>`, mute: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM17 9.500l5 5M22 9.500l-5 5"/></svg>`
+};
+const shutOpening = h => { if (h !== "home" || gated) $("#opening")?.gone(); };
+function opening(again) {
+  if (!INTRO.video || $("#opening") || (!again && (ls.get(SEEN) || learned().length))) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
+  o.innerHTML = `<div class="reel"><video src="${esc(INTRO.video)}" ${INTRO.poster ? `poster="${esc(INTRO.poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English" default>` : ""}</video><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div></div><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Swipe up</button>`;
+  const v = o.querySelector("video"), play = o.querySelector("#clipPlay"), sound = o.querySelector("#clipSound"); v.muted = true;
+  const show = () => {
+    play.innerHTML = v.paused ? CLIP.play : CLIP.pause; play.setAttribute("aria-label", v.ended ? "Play again" : v.paused ? "Play" : "Pause");
+    sound.innerHTML = v.muted ? CLIP.mute : CLIP.sound; sound.setAttribute("aria-label", v.muted ? "Turn sound on" : "Turn sound off");
+  };
+  const toggle = () => v.paused ? v.play().catch(show) : v.pause();
+  for (const e of ["play", "pause", "ended", "volumechange"]) v.addEventListener(e, show);
+  v.addEventListener("ended", () => o.classList.add("over"));
+  play.onclick = v.onclick = toggle; sound.onclick = () => { v.muted = !v.muted; if (!v.muted && v.paused) toggle(); };
+  let shut = false;
+  o.gone = () => { v.pause(); v.removeAttribute("src"); o.remove(); main.inert = false; document.documentElement.classList.remove("still"); };
+  const up = () => { if (shut) return; shut = true; ls.set(SEEN, 1); v.pause(); o.style.transform = ""; o.classList.add("up"); setTimeout(() => { if (o.isConnected) { o.gone(); main.focus({ preventScroll: true }); } }, calm ? 0 : 480); };
+  v.addEventListener("error", () => { if (!shut) o.gone(); }); // no video, no opening
+  o.querySelector("#swipe").onclick = up;
+  o.addEventListener("wheel", e => { e.preventDefault(); if (e.deltaY > 12) up(); }, { passive: false });
+  o.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageDown", "End", "Escape"].includes(e.key)) { e.preventDefault(); up(); } });
+  /* the panel follows the finger, and goes once it has moved far enough or fast enough */
+  let from = null, at = 0;
+  o.addEventListener("touchstart", e => { from = e.touches.length === 1 ? e.touches[0].clientY : null; at = Date.now(); o.style.transition = "none"; }, { passive: true });
+  o.addEventListener("touchmove", e => { if (from === null) return; e.preventDefault(); o.style.transform = `translateY(${Math.min(0, e.touches[0].clientY - from)}px)`; }, { passive: false });
+  const end = e => { if (from === null) return; const gone = from - (e.changedTouches[0]?.clientY ?? from), quick = gone / Math.max(1, Date.now() - at); from = null; o.style.transition = ""; gone > 110 || (gone > 30 && quick > .4) ? up() : o.style.transform = ""; };
+  o.addEventListener("touchend", end); o.addEventListener("touchcancel", end);
+  const fit = () => o.isConnected ? o.style.setProperty("--bar", $("header").offsetHeight + "px") : removeEventListener("resize", fit);
+  $("header").after(o); fit(); addEventListener("resize", fit); main.inert = true; document.documentElement.classList.add("still"); scrollTo(0, 0); show(); o.focus({ preventScroll: true });
+  if (!calm || again) v.play().catch(show);
 }
 function showPick(id) {
   picked = id; net.pick(id);
@@ -448,7 +517,7 @@ function finish(l) {
   wrote.onchange = save;
   if (s) $("#unmark").onclick = async () => { save(); if (await sureUnlearn(l) && box.isConnected) { unlearn(l); show(); } };
   else {
-    $("#mark").onclick = () => { save(); if (!st(l.id)) learn(l); show(); };
+    $("#mark").onclick = () => { save(); if (!st(l.id)) learn(l); show(); askToLogin(); };
     $("#toCards").onclick = () => toast(LOCK);
   }
 }
@@ -687,7 +756,8 @@ function record(c, r, n) {
 function deal() {
   const c = deck.list[deck.i];
   deck.now = c && { mode: modeOf(c), opts: picks(c) ? shuffle(c.o) : [], text: "", open: false };
-  cardPage();
+  deck.free ??= !mustLogin(); // a guest may finish the round they started
+  cardPage(); if (c) askToLogin();
 }
 function cardPage() {
   const d = deck, c = d.list[d.i], n = d.now;
@@ -762,6 +832,7 @@ function deckDone() {
   const d = deck, left = cards().filter(ready).length, more = left && !d.practice, done = d.first.length, n = r => d.first.filter(x => x === r).length, l = d.topic && lesson(d.topic);
   const weak = [...new Set(d.list.filter((c, i) => !c.retry && d.first[i] < 2).map(c => c.l))];
   if (d.list[0]) openTopic = d.list[0].l.id;
+  if (mustLogin()) setTimeout(askToLogin, 2500); // time to see the score first
   const reread = weak.filter(x => x !== l).slice(0, 4), more1 = more ? `<button id="again">Review ${Math.min(10, left)} more</button>` : d.practice ? `<button id="again">Practise again</button>` : "";
   main.innerHTML = `<div class="narrow"><h1>${done ? "Session done" : "Nothing due"}</h1>
     ${done ? scoreHtml(n(2), n(1), n(0)) : ""}
@@ -879,14 +950,13 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveT
 /* ---------- logging in ----------
    Everyone needs an account, so without a log-in every address shows the log-in page first. New people then choose a name, and may add an AI key.
    With a backend this is real. Without one it's a preview: nobody is signed in and nothing is sent anywhere. */
-const DEMO = "dendrite-demo-login", person = () => me || (!backend && tab.get(DEMO)) || null;
 let known = !backend, stuck = false, gated = null, drawn = null;
 const myName = () => data.profile?.name || "";
 const needsKeyStep = () => ls.get(AIOFF) !== 1 && (inClaude || !ownKey()) && !window.DENDRITE?.ai?.siteUrl && window.DENDRITE?.ai?.ownKeys !== false && !ls.get("dendrite-key-asked");
 /* draws the step that comes before the page they asked for, and says which one it was */
 function gate(h) {
   if (!known) return waitPage();
-  if (!person()) return loginPage();
+  if (!person()) return h === "login" || h.startsWith("account") ? loginPage() : null; // looking around first is fine
   if (!myName() && !stuck) return me && !col ? waitPage() : namePage();
   if (needsKeyStep()) return keyPage();
   /* logging in always ends on the home page. A reload later on stays where it was. */
@@ -894,8 +964,25 @@ function gate(h) {
   return null;
 }
 const ENTER = "dendrite-entering", onward = () => route();
+/* ---------- looking around without an account ----------
+   After a first post and its flashcards, a second learned post or a third one opened, it's time to log in.
+   A round of flashcards that has started may be finished first. */
+const PEEKED = "dendrite-peeked";
+const mustLogin = () => known && !person() && (backend || inClaude) && (learned().length > 1 || Object.keys(data).some(k => k.startsWith("hist-")) || (ls.get(PEEKED) || []).length > 2);
+function askToLogin() {
+  const open = $("dialog.join");
+  if (!mustLogin() || gated === "login") { if (open) { open.onclose = null; open.close(); open.remove(); } return; }
+  const d0 = deck || tab.get(DECK); // after a reload the round is still in this tab
+  if (open || (d0?.free && d0.at === here() && d0.i < d0.list.length)) return;
+  const d = document.createElement("dialog"); d.className = "ask-first join"; d.setAttribute("aria-labelledby", "joinT");
+  d.innerHTML = `${smallNeuron()}<h2 id="joinT">Log in to keep going</h2><p>${learned().length ? "Your neuron has started to grow. Log in to keep it and carry on." : "An account is free, and it keeps your progress."}</p>${loginHtml()}`;
+  d.oncancel = e => e.preventDefault(); d.onclose = () => { d.remove(); askToLogin(); }; // Escape can't skip it
+  document.body.append(d); d.showModal(); wireLogin();
+}
 function who() {
   const p = person(), a = $("#who"), n = myName() || p?.name || "";
+  a.classList.toggle("guest", !p); a.href = p ? "#account" : "#login";
+  if (!p) { a.textContent = known ? "Log in" : ""; a.removeAttribute("aria-label"); return; }
   a.innerHTML = `<span class="face" aria-hidden="true">${esc(initial(n))}</span>`; a.setAttribute("aria-label", `Your account${n ? ": " + n : ""}`);
 }
 const initial = n => ([...n.trim()][0] || "?").toUpperCase();
@@ -904,21 +991,25 @@ const doorway = inner => { main.innerHTML = `<section class="door"><div class="d
 function waitPage() { main.innerHTML = `<section class="door"><p role="status" class="sr">Loading your progress</p></section>`; return "wait"; }
 /* the privacy page is only on the hosted site */
 const privacy = cls => backend ? `<p class="${cls}"><a href="privacy.html">Privacy</a></p>` : inClaude ? `<p class="${cls}"><a href="https://dendrite-zeta.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy</a></p>` : "";
+const loginHtml = () => `<div id="gbox"${backend?.googleButton ? "" : " hidden"}></div><button type="button" class="google" id="google"${backend?.googleButton ? " hidden" : ""}>${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>
+    ${privacy("small soft")}`;
 function loginPage() {
+  $("dialog.join")?.remove();
   doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Short lessons on AI and machine learning, with flashcards and real-life questions that help you remember them.</p>
-    <div id="gbox"${backend?.googleButton ? "" : " hidden"}></div><button type="button" class="google" id="google"${backend?.googleButton ? " hidden" : ""}>${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>
-    ${privacy("small soft")}`);
+    ${loginHtml()}`);
+  wireLogin(); return "login";
+}
+function wireLogin() {
   const failed = err => { console.warn(err); if ($("#google")) { $("#google").disabled = false; $("#loginErr").hidden = false; $("#loginErr").textContent = "That didn't work. Try again."; } };
   /* Google's own button first, and ours if it can't load */
   const ours = () => { if ($("#gbox")) { $("#gbox").hidden = true; $("#google").hidden = false; } };
   backend?.googleButton?.($("#gbox"), { started: () => tab.set(ENTER, 1), failed: e => { ours(); failed(e); } }).catch(e => { console.warn(e); ours(); });
   $("#google").onclick = async e => {
     tab.set(ENTER, 1);
-    if (!backend) { tab.set(DEMO, { name: "", email: "learner@example.com" }); onward(); return; }
+    if (!backend) { demoLogin(); return; }
     e.currentTarget.disabled = true;
     try { await backend.signIn(); } catch (err) { failed(err); }
   };
-  return "login";
 }
 const saveName = n => { put("profile", { ...data.profile, name: n.trim().slice(0, 40) }); who(); };
 function namePage() {
@@ -1060,7 +1151,10 @@ addEventListener("click", e => { if (trail.length) { trail.at(-1).y = scrollY; s
 $("#back").onclick = () => { clicked = 0; if (trail.length < 2) trail.unshift({ h: UP(here()), y: 0 }); location.hash = trail.at(-2).h; };
 function route(soft, back) {
   runFlush(); net?.stop(); net = null;
-  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated); who();
+  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated && gated !== "login"); who(); shutOpening(h);
+  if (person()) localStorage.removeItem(PEEKED);
+  else if (known && h.startsWith("lesson-") && lesson(h.slice(7))) ls.set(PEEKED, [...new Set([...(ls.get(PEEKED) || []), h.slice(7)])]);
+  askToLogin();
   if (gated) { $("#backbar").hidden = true; if (soft !== true) scrollTo(0, 0); return; }
   const tab = h.startsWith("dict") ? "dictionary" : h.startsWith("test") ? "test" : h === "research" ? "research" : h === "learn" || h.startsWith("lesson-") ? "learn" : h.startsWith("account") ? "account" : "home";
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -1119,9 +1213,9 @@ window.dendriteTheme.apply(); chooseAI();
 /* after a reload, carry on where they were, even if the address lost its last part */
 { const old = tab.get(TRAIL), last = old?.trail?.at?.(-1); if (last && Date.now() - old.at < 72e5 && (!location.hash || last.h === here())) { trail = old.trail.filter(x => !x.h.startsWith("login")); if (trail.length && here() !== last.h) location.hash = last.h; } }
 { const resumed = trail.length > 0; if (!resumed) follow(); route(false, resumed); }
-if (inClaude) { connect(); connectClaude(); } else if (backend) {
+if (inClaude) { if (person()) connect(); connectClaude(); } else if (backend) {
   const settled = () => { if (!known) { known = true; if (gated) route(true); } };
   backend.onUser(u => { if (u) known = true; signedIn(u).catch(console.warn); settled(); });
-  setTimeout(settled, 8000); // the backend doesn't answer: show the log-in page rather than wait for ever
+  setTimeout(settled, 8000); // the backend doesn't answer: let them look around rather than wait for ever
 }
 }
