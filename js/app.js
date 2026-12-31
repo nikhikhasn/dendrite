@@ -231,7 +231,9 @@ const deckOf = l => {
 const cards = () => learned().flatMap(deckOf);
 const seen = s => !!(s?.seen || s?.box > 0); // answered in a review at least once
 const dueCards = () => cards().filter(c => c.s.due <= day());
-const ready = c => !seen(c.s) || c.s.due <= day(); // a first review counts at any time
+/* a first review counts at any time, and so does the first one after relearning a lesson (`again`) */
+const ready = c => !seen(c.s) || c.s.again || c.s.due <= day();
+const early = c => c.s.again && seen(c.s) && c.s.due > day();
 /* how grown a branch is: 0 when only read, a clear step at the first review, then slower */
 const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAPS.length)));
 const avg = (l, f) => { const c = deckOf(l).map(x => x.s); return c.length ? c.reduce((a, x) => a + f(x), 0) / c.length : 0; };
@@ -247,22 +249,25 @@ const stage = id => st(id) ? 3 : went(id)?.end ? 2 : went(id) || spentOn(id) ? 1
 const STAGES = ["", "33%: opened", "67%: read, quiz not passed yet", "100%: learned"];
 const ring = n => `<svg class="ring" viewBox="0 0 24 24" role="img" aria-label="${STAGES[n]}"><title>${STAGES[n]}</title><circle cx="12" cy="12" r="9"/><circle class="on" cx="12" cy="12" r="9" pathLength="3" stroke-dasharray="${n} 3" transform="rotate(-90 12 12)"/>${n === 3 ? `<path d="M8.200 12.300l2.600 2.600 5-5.400"/>` : ""}</svg>`;
 const stateHtml = (l, other) => { const n = stage(l.id); return n ? `<span class="state">${ring(n)}</span>` : other || `<span class="state soft">${mins(l)} min</span>`; };
-/* unlearning sets the review dates aside in "was-<lesson>", so learning the post again picks up where it was */
+/* unlearning sets the review dates aside in "was-<lesson>", and learning the lesson again brings them back. The branch starts over
+   in grey: bold is 0 and every card is marked `again` until it's answered, so that only new answers make it bold */
+const anew = s => { const f = c => c && { ...c, again: true }; return { ...s, bold: 0, cards: s.cards.map(f), ...(s.quiz ? { quiz: Object.fromEntries(Object.entries(s.quiz).map(([k, c]) => [k, f(c)])) } : {}) }; };
 const sureUnlearn = l => sure(`Are you sure you want to unlearn: ${l.short || l.title}?`, "", "Unlearn");
 function unlearn(l) { if (!st(l.id)) return; put("was-" + l.id, st(l.id)); put("state-" + l.id, null); }
-function learn(l) { const was = data["was-" + l.id]; if (was) put("was-" + l.id, null); put("state-" + l.id, was || { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) }); }
+function learn(l) { const was = data["was-" + l.id]; if (was) put("was-" + l.id, null); put("state-" + l.id, was ? anew(was) : { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) }); }
 function rate(c, r) {
   if (!st(c.l.id)) return; // marked as unlearned in another tab meanwhile
   const s = JSON.parse(JSON.stringify(st(c.l.id)));
   let box = c.s.box;
-  if (r === 0) box = 0; else if (r === 2) box = Math.min(GAPS.length - 1, box + 1);
-  const next = { box, due: day(nextGap(c, r)), seen: day() }, D = deckOf(c.l);
+  if (r === 0) box = 0; else if (r === 2 && !(early(c) && box)) box = Math.min(GAPS.length - 1, box + 1);
+  const next = { box, due: nextDue(c, r), seen: day(), ...(r === 1 && c.s.again ? { part: true } : {}) }, D = deckOf(c.l);
   c.from ??= boldness(c.l); // correcting a mark counts from where the branch was before this card
-  s.bold = Math.max(c.from, Math.min(1, D.filter(x => (x.i === c.i ? box : x.s.box) > 0).length / enough(D.length)));
+  s.bold = Math.max(c.from, Math.min(1, D.map(x => x.i === c.i ? next : x.s).filter(x => x.box > 0 && !x.again && !x.part).length / enough(D.length)));
   if (typeof c.i === "string") (s.quiz ??= {})[c.i.slice(1)] = next; else s.cards[c.i] = next;
   put("state-" + c.l.id, s);
 }
 /* right after reading, a right answer is easy, so check again tomorrow */
+const nextDue = (c, r) => early(c) && r && c.s.box ? c.s.due : day(nextGap(c, r)); // answered before its day after relearning: the date stays
 const nextGap = (c, r) => !seen(c.s) && st(c.l.id)?.on === day() ? 1 : gapFor(c.s.box, r);
 /* forgot: back to tomorrow. shaky: repeat the last gap. got it: next gap up */
 const gapFor = (box, r) => r === 0 ? 1 : r === 1 ? GAPS[box] : GAPS[Math.min(GAPS.length - 1, box + 1)];
@@ -447,7 +452,7 @@ function showPick(id) {
   const l = id && lesson(id), box = $("#pick"), go = x => `<button class="link" data-go="${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</button>`; box.hidden = !l; $(".home").classList.toggle("picking", !!l);
   if (!l) return;
   const s = st(id), rel = (l.rel || []).map(lesson).filter(Boolean), up = lesson(l.under) || (!l.hub && hubFor(l.parent));
-  box.innerHTML = `<h2>${esc(l.title)}</h2><p>${up ? `Part of ${go(up)}. ` : l.hub ? "Parent topic. " : ""}${!s ? "Not learned yet" : boldness(l) === 1 ? "Reviewed" : reviewed(l) ? "Partly reviewed" : "Not reviewed yet"}</p>
+  box.innerHTML = `<h2>${esc(l.title)}</h2><p>${up ? `Part of ${go(up)}. ` : l.hub ? "Parent topic. " : ""}${!s ? "Not learned yet" : boldness(l) === 1 ? "Reviewed" : boldness(l) || deckOf(l).some(c => seen(c.s) && !c.s.again) ? "Partly reviewed" : "Not reviewed yet"}</p>
     ${parts(l).length ? `<h3>Subtopics</h3><div data-parts="${esc(id)}">${partsHtml(l)}</div>` : ""}
     ${l.hub ? `<h3>Lessons</h3>${insideHtml(l)}` : ""}
     ${rel.length ? `<p>Related: ${rel.map(x => !net.has(x.id) ? `<a href="#lesson-${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</a>` : go(x)).join(", ")}</p>` : ""}
@@ -667,8 +672,8 @@ function choose(l, own, miss) {
   put("state-" + l.id, s);
 }
 /* the slides sit side by side, and the box moves to the one that is due */
-/* their own network with the topic's branch growing on it, beside its quiz and on its flashcards. p: how much of it has grown. Until it's
-   learned again, a quiz shows it in grey */
+/* their own network with the topic's branch growing on it, beside its quiz and on its flashcards. p: how much of it has grown. A quiz shows it
+   in grey, unless it's a retake of a lesson whose branch is bold already */
 const sprig = '<div class="sprig"></div>';
 const stem = l => { const up = lesson(l.under), hub = l.hub ? l : hubFor((up || l).parent); return [...new Set([hub, up, l])].filter(Boolean).map(x => ({ ...node(x), ...(x.hub ? { kind: "hub", name: x.parent, count: inside(x).filter(y => st(y.id) || postsOf(y.id).some(z => st(z.id))).length } : { kind: x === up || !up ? "lesson" : "kid" }) })); };
 /* beside the optional lessons: what they would grow, dotted until it's learned. Pointing at a lesson lights up its branch, and the other way round */
@@ -683,7 +688,7 @@ let sprung = null; // what was drawn last, so that the next drawing grows on fro
 function grow(l, p, quizzing) {
   const el = $(".sprig:not(.fan)"); if (!el) return;
   const T = tree(false, l), me = T.hubs.flatMap(h => [h, ...h.lessons, ...h.lessons.flatMap(x => x.kids)]).find(n => n.id === l.id);
-  if (quizzing) Object.assign(me, { read: true, seen: 0 });
+  if (quizzing) me.read = true;
   sprung = { top: window.drawMini(el, T, l.id, p, sprung?.top.id === l.id ? sprung : null), p };
 }
 const quizGrown = () => Math.min(1, quiz.got.filter(k => k === 0).length / enough(quiz.order.length));
@@ -725,7 +730,7 @@ function finish(l, again) {
       : `<div class="beside"><div><h3>${d.ok} of ${d.n} right</h3><p>You need ${enough(d.n)} to pass. Look again at:</p><ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}</li>`).join("")}</ul><p class="row"><button type="button" id="retry">Try again</button></p></div>${sprig}</div>`;
     if ($("#mark")) $("#mark").onclick = () => { learn(l); finish(l); askToLogin(); };
   } else {
-    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${reviewed(l) ? `Next flashcards for this lesson: ${when(deckOf(l).map(c => c.s.due).sort()[0])}.` : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
+    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${boldness(l) === 1 ? `Next flashcards for this lesson: ${when(deckOf(l).map(c => c.s.due).sort()[0])}.` : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
       ${missed.length ? `<ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}<br><span class="soft">${fmt(Q[i].a || Q[i].o[0])}</span></li>`).join("")}</ul>` : ""}
       ${data[K]?.text ? `<label for="recall">In my own words</label><textarea id="recall" rows="3" maxlength="3000">${esc(data[K].text)}</textarea>` : ""}
       <p class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}${Q.length ? `<button type="button" class="textlink" id="retry">${went(l.id)?.quiz ? "Retake the quiz" : "Take the quiz"}</button>` : ""}<button type="button" class="textlink" id="unmark">Mark as unlearned</button></p></div>${sprig}</div>`;
@@ -1101,7 +1106,7 @@ function cardPage() {
     : n.open ? (n.text ? `<p style="margin:0"><strong>You wrote:</strong> ${esc(n.text)}</p>` : "")
     : `<form id="typed"><label for="say">Your answer</label><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="A few words or keywords is enough"></textarea><p class="row" style="margin-top:12px"><button>Check</button><button type="button" class="quiet" id="dunno">I don't know</button></p></form>`;
   const low = n.open && matchMedia("(max-width:820px)").matches; // on a phone the card has scrolled away by then, so the branch grows beside the mark
-  const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(day(nextGap(c, v.r)))}.` : "";
+  const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(nextDue(c, v.r))}.` : "";
   main.innerHTML = `<div class="narrow"><div class="row" style="margin-bottom:10px"><span>Card ${d.i + 1} of ${d.list.length}${d.practice || c.extra ? " · Extra practice" : ""}${c.retry ? " · Second try" : ""}</span></div><div class="bar"><i style="width:${100 * d.i / d.list.length}%"></i></div>
   <div class="card"><p class="from">${esc(c.l.title)}</p><p class="q">${fmt(c.q)}</p>${low ? "" : sprig}</div>
   ${ask}

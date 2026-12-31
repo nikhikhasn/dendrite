@@ -84,7 +84,7 @@ Progress is one flat list of small documents, each with a name:
 | `post-<lesson>` | When they opened the post, whether they reached its end, and their quiz results and missed questions |
 | `marks-<lesson>` | Their highlights and comments |
 | `words-<lesson>` | What they wrote about the post in their own words, from before there was a quiz |
-| `was-<lesson>` | The review dates of a post marked as unlearned, used again if they learn it again |
+| `was-<lesson>` | The review dates of a post marked as unlearned, used again if they learn it again. The branch then starts over in grey (`bold: 0`, and `again` on each card until it's answered) |
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |
 | `log-<month>-<browser>` | Time spent and answers per day, time per post by kind, and each flashcard answer in order. Each browser has its own, so two devices never overwrite each other |
