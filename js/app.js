@@ -276,18 +276,18 @@ function tree(all) {
 }
 function homePage() {
   const L = learned(), nx = nextUp(), n = dueCards().length, T = tree();
-  main.innerHTML = `<section class="hero home">${INTRO.video ? `<button type="button" id="pull" class="${isNew() ? "new" : ""}" aria-label="Watch the intro video" title="Watch the intro"><span>Intro<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button>` : ""}<div>
+  main.innerHTML = `<section class="hero home"><div>
     <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
     ${L.length ? `<p class="key">A branch is light once you've learned the post, and bold once you've reviewed its flashcards. </p>` : ""}</div></section>`;
-  if ($("#pull")) hangScreen($("#pull"));
+  hangScreen();
   net?.stop(); net = window.drawNetwork($("#net"), T, { onPick: showPick });
   if (L.length) $(".key").append([$("#net .none") && "Hollow dots are posts you haven't learned.", $("#net .links path") && "Point at a topic, or tap it, to see its related ones in blue."].filter(Boolean).join(" "));
   if (picked && net.has(picked)) showPick(picked); else picked = null;
 }
 /* ---------- the intro video ----------
-   A projector screen hangs from the top of the home page, and never opens by itself. Clicking it, pulling it down or
+   The bottom edge of a projector screen runs across the top of the home page, and never opens by itself. Clicking it, pulling it down or
    scrolling up at the top of the page brings it down over everything. Scrolling on, swiping up, or the end of the video
    rolls it up again. Once it's down, the video waits two seconds and starts by itself. The file is set in config.js.
    The picture is cropped to fill the screen only as long as at most a quarter of it is lost. On other shapes, such as a
@@ -300,7 +300,8 @@ const CLIP = {
 };
 /* the screen bounces to be noticed only on someone's first visit, until they open it */
 const isNew = () => { if (!ls.get(SEEN)) { ls.set(SEEN, 1); tab.set(SEEN, "new"); } return tab.get(SEEN) === "new" && !learned().length; };
-const shutOpening = h => { const o = $("#opening"); if (o && (h !== "home" || gated)) o.gone(); };
+const HEM = `Intro<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`;
+const shutOpening = h => { if (h !== "home" || gated) $("#pull")?.remove(); const o = $("#opening"); if (o && (h !== "home" || gated)) o.gone(); };
 /* a scroll that began earlier, or elsewhere, doesn't count: a trackpad goes on for a while after the fingers have left it */
 function scrolls(way, far, act) {
   const since = Date.now(); let last = 0, meant = false, moved = 0;
@@ -311,7 +312,10 @@ function scrolls(way, far, act) {
 }
 let pullUp = null; // what scrolling up does on the home page
 addEventListener("wheel", e => { if (pullUp && here() === "home" && !gated && !e.ctrlKey && !$("#opening") && !document.querySelector("dialog[open]") && !(e.target.closest?.("#net") && learned().length)) { if (e.target.closest?.("#net") && e.deltaY < 0) e.stopPropagation(); pullUp(e); } }, { passive: true, capture: true }); // on a neuron with branches, scrolling zooms
-function hangScreen(b) {
+function hangScreen() {
+  if (!INTRO.video || $("#opening")) return;
+  $("#pull")?.remove(); const b = document.createElement("button"); b.type = "button"; b.id = "pull"; b.className = isNew() ? "new" : ""; b.setAttribute("aria-label", "Watch the intro video"); b.title = "Watch the intro";
+  b.innerHTML = `<span>${HEM}</span>`; $("header").before(b);
   pullUp = scrolls(-1, 90, () => opening().down(false));
   let from = null, at = 0, o = null, moved = false;
   b.onclick = () => { if (!moved) opening()?.down(true); moved = false; };
@@ -331,7 +335,7 @@ function opening() {
   if (!INTRO.video || $("#opening")) return;
   const tall = INTRO.tall && innerHeight > innerWidth, clip = tall ? INTRO.tall : INTRO.video, poster = tall ? INTRO.tallPoster : INTRO.poster;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
-  o.innerHTML = `<video src="${esc(clip)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English">` : ""}</video><p id="says"></p><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Back</button><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div>`;
+  o.innerHTML = `<video src="${esc(clip)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English">` : ""}</video><p id="says"></p><div id="hem" aria-hidden="true">${HEM}</div><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Back</button><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div>`;
   const v = o.querySelector("video"), play = o.querySelector("#clipPlay"), sound = o.querySelector("#clipSound"); v.muted = true;
   const show = () => {
     play.innerHTML = v.paused ? CLIP.play : CLIP.pause; play.setAttribute("aria-label", v.ended ? "Play again" : v.paused ? "Play" : "Pause");
@@ -346,14 +350,14 @@ function opening() {
   if (track) { track.mode = "hidden"; track.oncuechange = () => { says.textContent = [...track.activeCues || []].map(c => c.text.replace(/<[^>]*>/g, "")).join("\n"); }; }
   let shut = false, keyed = false; // the outline around the screen's edge is for people using the keyboard, not for everyone who comes back
   o.addEventListener("keydown", () => keyed = true, true); for (const e of ["pointerdown", "wheel", "touchstart"]) o.addEventListener(e, () => keyed = false, { capture: true, passive: true });
-  o.gone = () => { clearTimeout(wait); v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; document.documentElement.classList.remove("still"); };
+  o.gone = () => { clearTimeout(wait); v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; if ($("#pull")) $("#pull").inert = false; document.documentElement.classList.remove("still"); };
   const up = o.up = () => { if (shut) return; shut = true; clearTimeout(wait); v.pause(); o.style.transform = o.style.transition = ""; o.classList.remove("down"); setTimeout(() => { if (o.isConnected) { const held = o.contains(document.activeElement); o.gone(); const b = held && $("#pull"); if (b) { if (!keyed) { b.classList.add("calm"); b.onblur = b.onkeydown = () => b.classList.remove("calm"); } b.focus({ preventScroll: true }); } } }, calm ? 0 : 560); };
   /* follows the finger or the mouse on its way down */
   o.hold = y => { o.style.transition = "none"; o.style.transform = `translateY(calc(-100% + ${Math.min(y, innerHeight)}px))`; };
   /* Browsers allow sound only after a click or a tap, and after a scroll it would come as a surprise */
   o.down = loud => {
     void o.offsetHeight; o.style.transform = o.style.transition = ""; o.classList.add("down"); tab.set(SEEN, null); $("#pull")?.classList.remove("new");
-    main.inert = $("header").inert = true; document.documentElement.classList.add("still"); o.focus({ preventScroll: true });
+    main.inert = $("header").inert = true; if ($("#pull")) $("#pull").inert = true; document.documentElement.classList.add("still"); o.focus({ preventScroll: true });
     v.muted = !loud; if (loud) { v.play().catch(() => {}); v.pause(); v.load(); } // Safari allows the sound later only if it was asked for during the click
     show(); wait = setTimeout(() => v.play().catch(() => { if (shut || v.muted) return show(); v.muted = true; v.play().catch(show); }), 2000);
   };
