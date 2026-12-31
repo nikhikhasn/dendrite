@@ -10,19 +10,19 @@ It's plain HTML, CSS and JavaScript. There is no build step and nothing to insta
 python3 -m http.server
 ```
 
-Run this in the project folder, then open http://localhost:8000. Everything works right away: progress is saved in your browser, and answers are marked by keywords.
+Run this in the project folder, then open http://localhost:8000. Everyone needs to log in, so you'll see the log-in page first. Until you connect accounts it's a preview: "Continue with Google" lets you in with an example account. Progress is saved in your browser, and answers are marked by keywords.
 
 ## What's optional
 
 | Part | Without it | How to add it |
 | --- | --- | --- |
-| Accounts | Progress stays in one browser. The log-in pages are a preview that logs nobody in. | [docs/BACKEND.md](docs/BACKEND.md) |
+| Accounts | The log-in page is a preview that lets anyone in, and progress stays in one browser. | [docs/BACKEND.md](docs/BACKEND.md) |
 | AI | Typed answers are marked by keywords, new posts can't be written, and paper search only covers papers already on the site. | [docs/AI.md](docs/AI.md) |
 | Hosting | The site runs on your computer. | [docs/HOSTING.md](docs/HOSTING.md) |
 
 ## Status
 
-- The site works without any accounts or keys.
+- The site works before you connect accounts or a key.
 - The Supabase adapter was tested with the real Supabase library against a stand-in server, and the database rules on a real Postgres database. It hasn't been connected to a real Supabase project yet.
 - The AI code was tested with stand-in replies. It hasn't been used with a real key yet.
 
@@ -36,7 +36,7 @@ Run this in the project folder, then open http://localhost:8000. Everything work
 | File | What it holds |
 | --- | --- |
 | `index.html`, `styles.css` | The page frame and the design |
-| `app.js` | Pages, review schedule, saving, log-in |
+| `app.js` | Pages, review schedule, saving, log-in, stats |
 | `config.js` | Settings. Public, so no secrets |
 | `ai.js` | The optional AI, one shape for every provider |
 | `marking.js` | Marking by keywords |

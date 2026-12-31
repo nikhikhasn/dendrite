@@ -4,12 +4,26 @@
 
 Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `app.js` draws the page that matches, so the server only ever sends one `index.html`.
 
-- **Home**: the network. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been read. It's light at first and gets bolder with each successful review.
+- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been read. It's light at first and gets bolder with each successful review.
 - **Learn**: fundamentals first, then the advanced lessons, as a list or a map. Subtopics are optional and sit in a dropdown under their lesson.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
 - **Test**: flashcards and real-life scenarios.
-- **Log in** and **Account**: real once a backend is connected, a preview until then.
+- **Account**, the circle with the person's initial: Settings (name, email, AI key, log out) and Stats.
+
+## Logging in
+
+Everyone needs an account, so without a log-in every address shows the log-in page. Someone new is then asked what they'd like to be called, and can add an AI key or skip that. After that they land on Home. A reload later on keeps them on the page they're on.
+
+Until a backend is connected this is a preview. Nobody is really logged in, the email is an example, and the log-in lasts until the browser tab is closed.
+
+## Stats
+
+- **Time** counts while the page is in view and the person did something in the last two minutes. It's also counted per post, and a subtopic's time goes to its main lesson.
+- **Answers right** covers flashcards and scenarios. A partly right flashcard counts as half, and a scenario counts by its score. The chart shows a dot per day at first, and per week once the answers go back more than two weeks.
+- **Worth another look** names posts where fewer than 70% of answers were right.
+
+Answers from before the stats existed are included as far as they were kept, which is the latest answer to each flashcard and every scenario. Time from before then isn't known.
 
 ## Review schedule
 
@@ -37,11 +51,12 @@ Progress is one flat list of small documents, each with a name:
 
 | Name | What it holds |
 | --- | --- |
-| `prefs` | Settings |
+| `profile` | The name they chose |
 | `state-<lesson>` | When a post was learned, and the gap and due date of each of its cards |
 | `hist-<lesson>` | Past flashcard answers |
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |
+| `log-<month>-<browser>` | Time spent and answers per day, and time per post. Each browser has its own, so two devices never overwrite each other |
 | `lesson-<id>` | A post written by AI for this person |
 
 It's always kept in the browser first, in `localStorage` under `dendrite`, or `dendrite:<user id>` once signed in. With a backend, each change is also sent there. Changes that couldn't be sent are remembered and sent the next time the site connects.

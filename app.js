@@ -16,7 +16,8 @@ const tab = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } cat
 const here = () => location.hash.slice(1) || "home";
 
 /* ---------- storage ----------
-   One flat map of small documents: "prefs", "state-<lesson>", "paper-<arXiv id>", "hist-<lesson>", "lesson-<id>" (written by AI), "try-<time>".
+   One flat map of small documents: "state-<lesson>", "paper-<arXiv id>", "hist-<lesson>", "lesson-<id>" (written by AI),
+   "try-<time>", "profile" (the name they chose), "log-<month>-<browser>" (time spent and answers, for the stats).
    Always kept in this browser. Inside claude.ai it is also synced to the artifact's database, and on the hosted
    site to the backend in config.js, if there is one. `col` is whichever of the two is connected. */
 const KEY = "dendrite", inClaude = !!window.claude?.use, backend = !inClaude && window.DENDRITE?.backend || null;
@@ -56,15 +57,16 @@ async function connect() {
 /* what the account holds, plus anything changed here that hasn't reached it yet */
 function take(next, c) {
   dirty.forEach(k => { if (data[k]) next[k] = data[k]; else delete next[k]; });
-  const changed = canon(next) !== canon(data), first = !col;
+  const shown = o => canon(Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith("log-")))); // the log grows all the time, so it alone is no reason to redraw
+  const changed = shown(next) !== shown(data), first = !col;
   data = next; col = c; keep(); status(); badge();
   if (first) dirty.forEach(push);
-  if (changed && !busy()) route(true);
+  if (gated === "wait" || (gated === "name" && myName()) || (changed && !busy())) route(true);
 }
 /* the hosted site: the backend says who is signed in. Each person's progress has its own place in this browser. */
 async function signedIn(u) {
   if (u ? me?.id === u.id && col : !me) return;
-  const same = me?.id === u?.id;
+  const same = me?.id === u?.id; stuck = false;
   runFlush(); col = null; me = u || null; shelf = u ? KEY + ":" + u.id : KEY;
   data = ls.get(shelf) || {}; dirty = new Set(ls.get(shelf + "-unsynced") || []);
   if (!same) { deck = sc = null; chooseAI(); who(); badge(); status(); route(true); }
@@ -72,13 +74,12 @@ async function signedIn(u) {
   try {
     const next = await backend.load(), before = ls.get(KEY); if (me?.id !== u.id) return;
     /* what was learned here before signing in moves into the account; the account wins where both have something */
-    if (before) { for (const k in before) if (!next[k] && !data[k]) { data[k] = before[k]; dirty.add(k); } keep(); localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-unsynced"); }
+    if (before) { for (const k in before) { const to = k.startsWith("log-") && (next[k] || data[k]) ? k + uid() : k; if (!next[to] && !data[to]) { data[to] = before[k]; dirty.add(to); } } keep(); localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-unsynced"); }
     take(next, { doc: k => ({ set: v => backend.save(k, v), delete: () => backend.remove(k) }) });
-    if (/^(login|home)$/.test(here()) && needsKeyStep()) location.hash = "login-key"; else if (here() === "login") location.hash = "home";
-  } catch (e) { console.warn(e); if (me?.id === u.id) status(true); }
+  } catch (e) { console.warn(e); if (me?.id === u.id) { status(true); stuck = true; if (gated === "wait") route(true); } }
 }
 async function logOut() {
-  if (!backend) { tab.set(DEMO, null); who(); location.hash = "login"; toast("Logged out"); return; }
+  if (!backend) { tab.set(DEMO, null); localStorage.removeItem("dendrite-key-asked"); leave(); return; }
   runFlush(); await Promise.all([...dirty].map(push).filter(Boolean));
   if (dirty.size && !await sure("Log out before everything is saved?", "Some changes haven't reached your account yet. They stay in this browser until you log in again.", "Log out")) return;
   const old = shelf, clean = !dirty.size;
@@ -87,8 +88,17 @@ async function logOut() {
   /* leave nothing behind on a shared computer */
   if (clean) { localStorage.removeItem(old); localStorage.removeItem(old + "-unsynced"); }
   for (const k of [AIKEY, DRAFT, "dendrite-hunt", "dendrite-topic", "dendrite-key-asked"]) localStorage.removeItem(k);
-  sessionStorage.removeItem(DECK); hunt = null; chooseAI(); location.hash = "login";
+  sessionStorage.removeItem(DECK); hunt = null; chooseAI(); leave();
 }
+/* another tab saved something: take it over, so this one never writes an older copy back */
+addEventListener("storage", e => {
+  if (!e.newValue) return;
+  if (e.key === shelf + "-unsynced") JSON.parse(e.newValue).forEach(k => dirty.add(k));
+  if (e.key === shelf) { data = JSON.parse(e.newValue); badge(); if (document.hidden && !busy()) route(true); }
+});
+/* back to the log-in page, which the next visitor leaves for Home */
+function leave() { trail = []; who(); go("home"); }
+const uid = () => Math.random().toString(36).slice(2, 6).padEnd(4, "0");
 const canon = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
 
 /* ---------- lessons and schedule ---------- */
@@ -611,6 +621,7 @@ function record(c, r, n) {
   n.was ??= items[c.i] || { n: 0, ok: 0 };
   items[c.i] = { r, ans: String(n.skipped ? "" : n.mode === "pick" ? n.picked || "" : n.text).slice(0, 600), at: Date.now(), ...(n.verdict.by === "none" ? { by: "none" } : {}), n: n.was.n + 1, ok: n.was.ok + (r === 2 ? 1 : 0) };
   put(k, { at: Date.now(), items });
+  n.logged = logAnswer(r / 2, n.logged);
 }
 function deal() {
   const c = deck.list[deck.i];
@@ -724,7 +735,7 @@ function scenarioPage() {
   if ($("#check")) $("#check").onclick = check;
   main.querySelectorAll("#skip,#nextS").forEach(b => b.onclick = () => { ls.set(DRAFT, null); sc = pickScenario(x.s.q); scenarioPage(); main.scrollIntoView(); });
   if ($("#fresh")) $("#fresh").onclick = fresh;
-  main.querySelectorAll("[data-had]").forEach(b => b.onclick = () => { const i = +b.dataset.had; x.result = wordResult([...r.right, r.missing[i]], r.missing.filter((_, k) => k !== i)); keepTry(x); const y = scrollY; scenarioPage(); scrollTo(0, y); });
+  main.querySelectorAll("[data-had]").forEach(b => b.onclick = () => { const i = +b.dataset.had; x.result = wordResult([...r.right, r.missing[i]], r.missing.filter((_, k) => k !== i)); keepTry(x); x.logged = logAnswer(x.result.score / 100, x.logged); const y = scrollY; scenarioPage(); scrollTo(0, y); });
 }
 function resultHtml(x) {
   const r = x.result, li = (c, a) => a.map(t => `<li class="${c}">${esc(t)}</li>`).join("");
@@ -758,7 +769,7 @@ Return only JSON: {"score":number,"verdict":string (one or two sentences to "you
     } catch (e) { console.warn(e); x.result = byWords(x.s, answer); x.error = why(e) + " Here is a simple keyword check instead."; }
     x.busy = null;
   } else x.result = byWords(x.s, answer);
-  x.at = Date.now(); keepTry(x);
+  x.at = Date.now(); keepTry(x); x.logged = logAnswer(x.result.score / 100);
   ls.set(DRAFT, null);
   if (location.hash === "#test-scenarios" && sc === x) { scenarioPage(); $("#score").scrollIntoView({ block: "center" }); }
 }
@@ -778,23 +789,75 @@ Return only JSON: {"q":string (max 60 words),"points":[{"k":string,"m":[string] 
   if (location.hash === "#test-scenarios") scenarioPage();
 }
 
-/* ---------- logging in, and the account page ----------
-   With a backend in config.js these pages are real. Without one they are a preview: nobody is signed in,
-   nothing is sent anywhere, and inside claude.ai the key field can't be typed in. */
+/* ---------- time and answers, for the stats ----------
+   One document a month for each browser, so two devices never overwrite each other:
+   { from, days: { "30": { s: seconds, n: answers, p: points, 1 for right and 0.5 for partly right } }, by: { <lesson>: seconds } } */
+const DEV = ls.get("dendrite-browser") || uid(); ls.set("dendrite-browser", DEV);
+function log(change) {
+  const d = day(), k = `log-${d.slice(0, 7)}-${DEV}`, x = JSON.parse(JSON.stringify(data[k] || { from: Date.now(), days: {}, by: {} }));
+  change(x.days[d.slice(8)] ??= { s: 0, n: 0, p: 0 }, x.by); put(k, x);
+}
+/* a corrected mark replaces the first one instead of counting twice */
+function logAnswer(p, before) { if (p !== before) log(t => { if (before == null) t.n++; t.p = Math.max(0, t.p + p - (before || 0)); }); return p; }
+/* time counts while the page is in view and something was touched in the last two minutes */
+let unsaved = {}, touched = Date.now();
+const nowOn = () => { const h = here(); return h.startsWith("lesson-") ? h.slice(7) : /^test-(cards|practice|repeat)/.test(h) ? deck?.list[deck.i]?.l.id || "" : h === "test-scenarios" ? sc?.id || "" : ""; };
+function saveTime() {
+  const U = unsaved, all = Object.values(U).reduce((a, x) => a + x, 0); if (!all) return;
+  unsaved = {}; log((t, by) => { t.s += all; for (const id in U) if (id) by[id] = (by[id] || 0) + U[id]; });
+}
+for (const e of ["pointerdown", "pointermove", "keydown", "wheel", "touchmove", "scroll"]) addEventListener(e, () => { touched = Date.now(); }, { passive: true, capture: true });
+setInterval(() => {
+  if (gated || document.hidden || Date.now() - touched > 12e4) { saveTime(); return; }
+  const id = nowOn(); unsaved[id] = (unsaved[id] || 0) + 5;
+  if (Object.values(unsaved).reduce((a, x) => a + x, 0) >= 60) saveTime();
+}, 5000);
+addEventListener("pagehide", saveTime);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveTime(); });
+
+/* ---------- logging in ----------
+   Everyone needs an account, so without a log-in every address shows the log-in page first. New people then choose a name, and may add an AI key.
+   With a backend this is real. Without one it's a preview: nobody is signed in and nothing is sent anywhere. */
 const DEMO = "dendrite-demo-login", person = () => me || (!backend && tab.get(DEMO)) || null;
+let known = !backend, stuck = false, gated = null, drawn = null;
+const myName = () => data.profile?.name || "";
 const needsKeyStep = () => !ownKey() && !window.DENDRITE?.ai?.siteUrl && window.DENDRITE?.ai?.ownKeys !== false && !ls.get("dendrite-key-asked");
-function who() { const p = person(), a = $("#who"); a.textContent = p ? "Account" : "Log in"; a.href = p ? "#account" : "#login"; }
+/* draws the step that comes before the page they asked for, and says which one it was */
+function gate(h) {
+  if (!known) return waitPage();
+  if (!person()) return loginPage();
+  if (!myName() && !stuck) return me && !col ? waitPage() : namePage();
+  if (needsKeyStep()) return keyPage();
+  /* logging in always ends on the home page. A reload later on stays where it was. */
+  if (tab.get(ENTER) || h === "login") { tab.set(ENTER, null); if (h !== "home") { trail = []; location.replace("#home"); return waitPage(); } }
+  return null;
+}
+const ENTER = "dendrite-entering", onward = () => route();
+function who() {
+  const p = person(), a = $("#who"), n = myName() || p?.name || "";
+  a.innerHTML = `<span class="face" aria-hidden="true">${esc(initial(n))}</span>`; a.setAttribute("aria-label", `Your account${n ? ": " + n : ""}`);
+}
+const initial = n => ([...n.trim()][0] || "?").toUpperCase();
 const G = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
-const doorway = inner => `<section class="door"><div class="doorway">${inner}</div>${backend ? "" : `<p class="preview"><strong>Preview.</strong> Accounts aren't connected yet, so this doesn't log anyone in.</p>`}</section>`;
+const doorway = inner => { main.innerHTML = `<section class="door"><div class="doorway">${inner}</div>${backend ? "" : `<p class="preview"><strong>Preview.</strong> Accounts aren't connected yet, so this doesn't log anyone in.</p>`}</section>`; };
+function waitPage() { main.innerHTML = `<section class="door"><p role="status" class="sr">Loading your progress</p></section>`; return "wait"; }
 function loginPage() {
-  main.innerHTML = doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Your lessons, answers and notes, on any device.</p>
-    <button type="button" class="google" id="google">${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>
-    <a class="textlink" href="#home">Continue without an account</a>`);
+  doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Your lessons, answers and notes, on any device.</p>
+    <button type="button" class="google" id="google">${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>`);
   $("#google").onclick = async e => {
-    if (!backend) { tab.set(DEMO, { name: "Example learner", email: "learner@example.com" }); who(); location.hash = "login-key"; return; }
+    tab.set(ENTER, 1);
+    if (!backend) { tab.set(DEMO, { name: "", email: "learner@example.com" }); onward(); return; }
     e.currentTarget.disabled = true;
     try { await backend.signIn(); } catch (err) { console.warn(err); if ($("#google")) { $("#google").disabled = false; $("#loginErr").hidden = false; $("#loginErr").textContent = "That didn't work. Try again."; } }
   };
+  return "login";
+}
+const saveName = n => { put("profile", { ...data.profile, name: n.trim().slice(0, 40) }); who(); };
+function namePage() {
+  doorway(`${smallNeuron()}<h1>What should we call you?</h1><form id="nameForm" class="ask1"><label for="myname">Your name</label><input id="myname" maxlength="40" autocomplete="given-name" required><button>Continue</button></form>`);
+  $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) { $("#myname").value = ""; $("#myname").focus(); return; } saveName(n); onward(); };
+  $("#myname").focus({ preventScroll: true });
+  return "name";
 }
 /* the key form, used after logging in and on the account page */
 const keyForm = () => { const P = window.dendriteAI.PROVIDERS; return `<form id="keyForm" autocomplete="off"><div class="choice" role="radiogroup" aria-label="Whose key is it?">${Object.entries(P).map(([id, p], i) => `<label><input type="radio" name="provider" value="${id}" ${i ? "" : "checked"}><span>${p.name}</span></label>`).join("")}</div>
@@ -814,24 +877,88 @@ function wireKey(done) {
   };
 }
 function keyPage() {
-  if (!person()) { loginPage(); return; }
-  if (backend) ls.set("dendrite-key-asked", 1);
-  main.innerHTML = doorway(`<h1>Have an AI key?</h1><p>It's optional. With a key, AI marks your typed answers by meaning, searches arXiv and writes new posts. Everything else works without one.</p>${keyForm()}<a class="textlink" href="#home">Skip for now</a>`);
-  wireKey(t => { location.hash = "home"; toast(t); });
+  doorway(`<h1>Have an AI key?</h1><p>It's optional. With a key, AI marks your typed answers by meaning, searches arXiv and writes new posts. Everything else works without one.</p>${keyForm()}<button type="button" class="textlink" id="skipKey">Skip for now</button>`);
+  const done = () => { ls.set("dendrite-key-asked", 1); onward(); };
+  $("#skipKey").onclick = done; wireKey(t => { done(); toast(t); });
+  return "key";
 }
-function accountPage() {
-  const p = person(), k = !inClaude && ownKey(), P = window.dendriteAI.PROVIDERS;
-  main.innerHTML = `<section class="hero flat"><div><h1>Account</h1><p>${p ? esc(p.email || p.name || "Logged in") : "You're not logged in."}</p></div></section><section class="wrap account">
-    ${backend ? "" : `<p class="preview"><strong>Preview.</strong> Accounts aren't connected yet, so your own progress isn't affected by anything here.</p>`}
-    <div><h2>Progress</h2><div><p>${me ? "Saved to your account, so it's the same on every device." : inClaude ? "Saved with this page on claude.ai." : p ? "Saved in this browser only, until accounts are connected." : "Saved in this browser only. Log in to keep it on every device."}</p>${p ? `<button type="button" class="quiet" id="logout">Log out</button>` : `<a class="btn" href="#login">Log in</a>`}</div></div>
-    <div><h2>AI</h2><div>${inClaude ? `<p>${aiOff() ? "AI is off, so you see the site as it is without a key." : "On claude.ai, AI uses your own Claude plan, so no key is needed."}</p><label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${aiOff() ? "" : "checked"}><span>Use AI</span></label>
+
+/* ---------- account: settings and stats ---------- */
+const icon = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const IC = {
+  settings: icon(`<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>`),
+  stats: icon(`<path d="M5 20v-7M12 20V4M19 20v-11"/>`),
+  name: icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.800-6.500 8-6.500s7.400 2.100 8 6.500"/>`),
+  mail: icon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`),
+  key: icon(`<circle cx="8" cy="15.500" r="4.500"/><path d="M11.300 12.200 20 3.500M16 7.500l3 3"/>`),
+  out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
+  time: icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>`),
+  right: icon(`<circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.700L16 9.500"/>`),
+  book: icon(`<path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/>`)
+};
+function accountFrame(on, inner) {
+  const n = myName() || person()?.name || "", T = [["settings", "account", "Settings"], ["stats", "account-stats", "Stats"]];
+  main.innerHTML = `<section class="hero flat mine"><div>${n ? `<span class="face" aria-hidden="true">${esc(initial(n))}</span>` : ""}<h1>${esc(n || "Your account")}</h1></div></section>
+    <section class="wrap account"><nav class="tabs" aria-label="Account">${T.map(([id, h, t]) => `<a href="#${h}" ${id === on ? 'aria-current="page"' : ""}>${IC[id]}${t}</a>`).join("")}</nav>${inner}</section>`;
+}
+const setting = (ic, title, body, act = "") => `<div class="set">${IC[ic]}<div><h2>${title}</h2>${body}</div>${act}</div>`;
+function settingsPage(renaming) {
+  const p = person(), k = !inClaude && ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false;
+  accountFrame("settings", `<div class="sets">
+    ${renaming === true ? setting("name", "Name", `<form id="nameForm" class="row"><input id="myname" aria-label="Your name" maxlength="40" autocomplete="given-name" required value="${esc(myName())}"><button>Save</button></form>`)
+        : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
+    ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(an example until accounts are connected)</span>`}</p>`)}
+    ${setting("key", "AI key", inClaude ? `<p>${aiOff() ? "AI is off, so you see the site as it is without a key." : "On claude.ai, AI uses your own Claude plan, so no key is needed."}</p><label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${aiOff() ? "" : "checked"}><span>Use AI</span></label>
       <details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>`
-      : k ? `<p>Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.</p><button type="button" class="quiet" id="dropKey">Remove key</button>`
-      : `<p>${sample ? "AI is included on this site. You can use your own key if you prefer." : "Without a key, typed answers are checked by keywords. With one, AI marks them by meaning, searches arXiv and writes new posts."}</p>${window.DENDRITE?.ai?.ownKeys === false ? "" : keyForm()}`}</div></div></section>`;
-  if ($("#logout")) $("#logout").onclick = logOut;
-  if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); chooseAI(); accountPage(); toast("Key removed"); };
-  if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set("dendrite-ai-off", e.target.checked ? null : 1); chooseAI(); status(); accountPage(); $("#aiSwitch").focus(); };
-  wireKey(t => { accountPage(); toast(t); });
+      : k ? `<p>Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.</p>`
+      : `<p>${sample ? "AI is included on this site. You can use your own key if you prefer." : "Optional. With a key, AI marks answers by meaning, searches arXiv and writes new posts."}</p>${own ? keyForm() : ""}`, k ? `<button type="button" class="textlink" id="dropKey">Remove</button>` : "")}
+    <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div></div>`);
+  if ($("#rename")) $("#rename").onclick = () => { settingsPage(true); $("#myname").select(); };
+  if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
+  $("#logout").onclick = logOut;
+  if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); chooseAI(); settingsPage(); toast("Key removed"); };
+  if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set("dendrite-ai-off", e.target.checked ? null : 1); chooseAI(); status(); settingsPage(); $("#aiSwitch").focus(); };
+  wireKey(t => { settingsPage(); toast(t); });
+}
+
+/* everything the stats page shows, from the log and, for the time before there was one, from the saved answers */
+function stats() {
+  saveTime();
+  const logs = Object.keys(data).filter(k => k.startsWith("log-")).map(k => [k.slice(4, 11), data[k]]), from = Math.min(Date.now(), ...logs.map(([, x]) => x.from));
+  const days = {}, by = {}, add = (d, n, p, s = 0) => { const t = days[d] ??= { n: 0, p: 0, s: 0 }; t.n += n; t.p += p; t.s += s; };
+  const dayOf = at => { const d = new Date(at); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
+  for (const [m, x] of logs) { for (const d in x.days) add(`${m}-${d}`, x.days[d].n, x.days[d].p, x.days[d].s); for (const id in x.by) { const l = lesson(id), t = lesson(l?.under) || l; if (t) by[t.id] = (by[t.id] || 0) + x.by[id]; } }
+  const weak = [];
+  for (const l of learned()) {
+    const H = Object.values(data["hist-" + l.id]?.items || {}); let n = 0, ok = 0;
+    for (const h of H) { if (h.at < from) add(dayOf(h.at), 1, h.r / 2); n += h.n || 1; ok += h.ok ?? (h.r === 2 ? 1 : 0); }
+    if (n >= 3 && ok / n < .7) weak.push([l, ok / n]);
+  }
+  for (const t of tries()) if (t.at < from) add(dayOf(t.at), 1, (t.score || 0) / 100);
+  const back = n => { const d = day(-n); return Object.keys(days).filter(x => x > d); }, sum = (D, f) => D.reduce((a, d) => a + days[d][f], 0), all = Object.keys(days).sort(), answered = all.filter(d => days[d].n);
+  /* a dot for each day at first, and for each week once there are more than two weeks of answers */
+  const ago = d => -daysTo(d), weekly = answered.length && ago(answered[0]) > 14, B = {};
+  for (const d of answered) { const k = weekly ? Math.floor(ago(d) / 7) : ago(d); if (weekly && k > 11) continue; const b = B[k] ??= { k, n: 0, p: 0 }; b.n += days[d].n; b.p += days[d].p; }
+  const points = Object.values(B).sort((a, b) => b.k - a.k).map(b => ({ n: b.n, v: Math.round(100 * b.p / b.n), t: weekly ? b.k ? plural(b.k, "week") + " ago" : "This week" : b.k ? b.k === 1 ? "Yesterday" : new Date(day(-b.k) + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "Today", x: -b.k }));
+  return { time: sum(all, "s"), week: sum(back(7), "s"), n: sum(all, "n"), pct: Math.round(100 * sum(all, "p") / (sum(all, "n") || 1)), points, weekly,
+    top: Object.entries(by).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, s]) => [lesson(id), s]), weak: weak.sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]) };
+}
+const span = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+function lineChart(P) {
+  const W = 640, H = 190, x0 = 44, x1 = W - 20, y = v => 14 + (100 - v) * 1.35, a = P[0].x, b = P.at(-1).x, x = p => x0 + 14 + (x1 - x0 - 28) * (p.x - a) / (b - a);
+  return `<svg class="line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of answers right. ${P.map(p => `${p.t}: ${p.v}%`).join(", ")}">${[0, 50, 100].map(v => `<path class="grid" d="M${x0} ${y(v)}H${x1}"/><text x="${x0 - 8}" y="${y(v) + 4.5}" text-anchor="end">${v}%</text>`).join("")}
+    <path class="path" d="M${P.map(p => `${x(p).toFixed(1)} ${y(p.v).toFixed(1)}`).join("L")}"/>${P.map(p => `<circle cx="${x(p).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="5"/>`).join("")}
+    <text x="${x(P[0]).toFixed(1)}" y="${H - 8}" text-anchor="start" dx="-14">${esc(P[0].t)}</text><text x="${x1}" y="${H - 8}" text-anchor="end">${esc(P.at(-1).t)}</text>
+    ${P.map((p, i) => `<rect data-pt="${i}" x="${(x(p) - 14).toFixed(1)}" y="0" width="28" height="${H - 24}"/>`).join("")}</svg>`;
+}
+function statsPage() {
+  const S = stats(), n = learned().length, P = S.points, last = P.at(-1), max = S.top[0]?.[1];
+  const fig = (ic, big, small) => `<li>${IC[ic]}<strong>${big}</strong><span>${small}</span></li>`, say = p => `${p.t}: ${p.v}% right, ${plural(p.n, "answer")}`;
+  accountFrame("stats", `<ul class="figs">${fig("time", span(S.time), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "post learned" : "posts learned")}</ul>
+    <div class="twin"><section><h2>Are you improving?</h2>${P.length > 1 ? `<p id="readout" class="soft">${esc(say(last))}</p>${lineChart(P)}` : `<p class="soft">Answer questions on two different days and your progress shows here.</p>`}</section>
+    <section><h2>Where your time goes</h2>${S.top.length ? `<ol class="bars">${S.top.map(([l, s]) => `<li><a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a><span class="soft">${span(s)}</span><i style="width:${Math.max(2, 100 * s / max).toFixed(1)}%"></i></li>`).join("")}</ol>` : `<p class="soft">Your top topics show here once you've read or practised for a minute.</p>`}</section></div>
+    ${S.weak.length ? `<p class="again">Worth another look: ${S.weak.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}</p>` : ""}`);
+  main.querySelectorAll("[data-pt]").forEach(r => { const on = () => { $("#readout").textContent = say(P[+r.dataset.pt]); main.querySelectorAll(".line circle").forEach((c, i) => c.classList.toggle("on", i === +r.dataset.pt)); }; r.onpointerenter = on; r.onclick = on; });
 }
 
 /* ---------- routing ---------- */
@@ -841,11 +968,12 @@ const busy = () => !$("#main .empty,#main [data-wait]") && /^#(test-(cards|pract
    The pages visited in this tab, oldest first, with how far down each was. Kept through a reload. */
 const TRAIL = "dendrite-trail";
 let trail = [], clicked = 0;
-const UP = h => h.startsWith("lesson-") ? "learn" : h === "login-key" ? "login" : /^test-(real|flashcards)$/.test(h) ? "test" : /^test-(scenarios|past-scenarios)/.test(h) ? "test-real" : h.startsWith("test-") ? "test-flashcards" : "home";
+const UP = h => h.startsWith("lesson-") ? "learn" : /^test-(real|flashcards)$/.test(h) ? "test" : /^test-(scenarios|past-scenarios)/.test(h) ? "test-real" : h.startsWith("test-") ? "test-flashcards" : "home";
 const saveTrail = () => tab.set(TRAIL, { at: Date.now(), trail });
 /* true when this page was reached by going back, so it should look as it was left */
 function follow() {
   const h = here(), last = trail.at(-1);
+  if (h === "login") return false; // Back never leads to the log-in page
   if (last?.h === h) return false;
   const back = trail.at(-2)?.h === h && Date.now() - clicked > 600;
   back ? trail.pop() : trail.push({ h, y: 0 });
@@ -856,7 +984,9 @@ addEventListener("click", e => { if (trail.length) { trail.at(-1).y = scrollY; s
 $("#back").onclick = () => { clicked = 0; if (trail.length < 2) trail.unshift({ h: UP(here()), y: 0 }); location.hash = trail.at(-2).h; };
 function route(soft, back) {
   runFlush(); net?.stop(); net = null;
-  const h = here(), tab = h.startsWith("dict") ? "dictionary" : h.startsWith("test") ? "test" : h === "research" ? "research" : h === "learn" || h.startsWith("lesson-") ? "learn" : /^(login|account)/.test(h) ? "account" : "home";
+  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated); who();
+  if (gated) { $("#backbar").hidden = true; if (soft !== true) scrollTo(0, 0); return; }
+  const tab = h.startsWith("dict") ? "dictionary" : h.startsWith("test") ? "test" : h === "research" ? "research" : h === "learn" || h.startsWith("lesson-") ? "learn" : h.startsWith("account") ? "account" : "home";
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("#backbar").hidden = h === "home";
   if (h.startsWith("lesson-")) lessonPage(h.slice(7));
@@ -874,21 +1004,25 @@ function route(soft, back) {
   else if (h.startsWith("test-cards-") || h.startsWith("test-repeat-")) { const id = h.replace(/^test-(cards|repeat)-/, ""); st(id) && lesson(id) ? startDeck(id, h.startsWith("test-repeat-")) : flashHub(); }
   else if (h === "test-scenarios") { if (sc?.result && !back) sc = null; scenarioPage(); }
   else if (h === "learn") learnPage();
-  else if (h === "login-key") keyPage();
-  else if (h === "login" && !person()) loginPage();
-  else if (h === "login" || h === "account") accountPage();
+  else if (h === "account-stats") statsPage();
+  else if (h === "account") settingsPage();
   else homePage();
   badge();
   if (soft !== true) scrollTo(0, back === true ? trail.at(-1).y : 0);
 }
-addEventListener("hashchange", () => { if (trail.at(-1)?.h !== here()) route(false, follow()); });
+addEventListener("hashchange", () => { if (drawn !== here()) route(false, follow()); });
+const go = h => { if (here() === h) { follow(); route(); } else location.hash = h; };
 addEventListener("pagehide", runFlush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) runFlush(); if (!document.hidden && col) dirty.forEach(push); else if (!document.hidden && me) signedIn(me); });
 
 chooseAI();
 /* after a reload, carry on where they were, even if the address lost its last part */
-{ const old = tab.get(TRAIL), last = old?.trail?.at?.(-1); if (last && Date.now() - old.at < 72e5 && (!location.hash || last.h === here())) { trail = old.trail; if (here() !== last.h) location.hash = last.h; } }
+{ const old = tab.get(TRAIL), last = old?.trail?.at?.(-1); if (last && Date.now() - old.at < 72e5 && (!location.hash || last.h === here())) { trail = old.trail.filter(x => !x.h.startsWith("login")); if (trail.length && here() !== last.h) location.hash = last.h; } }
 { const resumed = trail.length > 0; if (!resumed) follow(); route(false, resumed); }
-status(); who();
-if (inClaude) { connect(); connectClaude(); } else if (backend) backend.onUser(u => signedIn(u).catch(console.warn));
+status();
+if (inClaude) { connect(); connectClaude(); } else if (backend) {
+  const settled = () => { if (!known) { known = true; if (gated) route(true); } };
+  backend.onUser(u => { if (u) known = true; signedIn(u).catch(console.warn); settled(); });
+  setTimeout(settled, 8000); // the backend doesn't answer: show the log-in page rather than wait for ever
+}
 }

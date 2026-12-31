@@ -8,7 +8,7 @@ There are two ways to add it, and you can use both. If someone has added their o
 
 ## 1. People bring their own key
 
-This is already on. Anyone can add a Claude, OpenAI or Gemini key on the account page.
+This is already on. Anyone can add a Claude, OpenAI or Gemini key right after logging in, or later in Settings.
 
 - The key is kept in that browser and sent only to the chosen provider. It never reaches your backend, and logging out deletes it.
 - That person pays the provider for what they use.

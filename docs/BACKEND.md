@@ -26,11 +26,12 @@ The free plan is enough for a small group. It pauses a project after a week with
 
 ### Check that it works
 
-- Log in, mark a post as learned, and look for a `state-…` row in the `docs` table.
+- Log in, choose a name, and look for a `profile` row in the `docs` table. Mark a post as learned, and a `state-…` row appears.
+- After a few minutes there's a `log-…` row too. That's the time and answers behind the Stats page, so stats need no table of their own.
 - Log in from a second browser. The same post should be there.
 - Log in as someone else. None of the first person's progress should be there.
 
-As the owner of the project, you can see everyone's rows in the Supabase dashboard. Tell the people who use your site.
+As the owner of the project, you can see everyone's rows in the Supabase dashboard, including their time and answers. Tell the people who use your site.
 
 ## With something else
 

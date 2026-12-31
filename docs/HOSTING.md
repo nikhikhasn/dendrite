@@ -4,7 +4,7 @@ The site is a folder of static files, so any web host will do. These are the ste
 
 1. Sign in to [Vercel](https://vercel.com) with GitHub, and import this repository.
 2. Choose "Other" as the framework. Leave the build command and output folder empty.
-3. Deploy. The site works right away, without accounts or AI.
+3. Deploy. The site works right away, but the log-in page is still a preview that lets anyone in, and progress stays in each browser. Connect accounts before you share the address.
 
 From then on, every push to `main` updates the site. `.vercelignore` keeps the documentation and examples off it.
 
