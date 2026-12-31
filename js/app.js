@@ -288,7 +288,8 @@ function homePage() {
   opening();
 }
 /* ---------- the opening video ----------
-   Fills the whole screen, menu included, until it is swiped up, for people who haven't seen it and haven't learned anything yet.
+   Fills the whole screen, menu included, until it is swiped up. It comes first on every visit (a visit is one browser tab), for people
+   who aren't logged in and haven't learned anything yet. theme.js keeps the page blank until then, so nothing flashes before it.
    The file is set in config.js. Browsers only start a video by themselves without sound, so there's a button for sound.
    The picture is cropped to fill the screen only as long as at most a quarter of it is lost. On other shapes, such as a phone held upright with no upright video,
    all of it shows, and the rest of the screen takes the colour of the video's edge. The page draws the subtitles itself,
@@ -298,11 +299,12 @@ const CLIP = {
   play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>`,
   sound: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg>`, mute: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM17 9.500l5 5M22 9.500l-5 5"/></svg>`
 };
-const shutOpening = h => { if (h !== "home" || gated) $("#opening")?.gone(); };
+try { localStorage.removeItem(SEEN); } catch { /* storage blocked */ } // it used to be remembered for ever
+const shutOpening = h => { const o = $("#opening"); if (o && (h !== "home" || gated || (person() && !o.again))) o.gone(); };
 function opening(again) {
-  if (!INTRO.video || $("#opening") || (!again && (ls.get(SEEN) || learned().length))) return;
+  if (!INTRO.video || $("#opening") || (!again && (tab.get(SEEN) || person() || learned().length || mustLogin()))) return;
   const tall = INTRO.tall && innerHeight > innerWidth, clip = tall ? INTRO.tall : INTRO.video, poster = tall ? INTRO.tallPoster : INTRO.poster;
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.again = again; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
   o.innerHTML = `<video src="${esc(clip)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English">` : ""}</video><p id="says"></p><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Swipe up</button><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div>`;
   const v = o.querySelector("video"), play = o.querySelector("#clipPlay"), sound = o.querySelector("#clipSound"); v.muted = true;
   const show = () => {
@@ -317,10 +319,15 @@ function opening(again) {
   if (track) { track.mode = "hidden"; track.oncuechange = () => { says.textContent = [...track.activeCues || []].map(c => c.text.replace(/<[^>]*>/g, "")).join("\n"); }; }
   let shut = false;
   o.gone = () => { v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; document.documentElement.classList.remove("still"); };
-  const up = () => { if (shut) return; shut = true; ls.set(SEEN, 1); v.pause(); o.style.transform = ""; o.classList.add("up"); setTimeout(() => { if (o.isConnected) { o.gone(); main.focus({ preventScroll: true }); } }, calm ? 0 : 480); };
+  const up = () => { if (shut) return; shut = true; tab.set(SEEN, 1); v.pause(); o.style.transform = ""; o.classList.add("up"); setTimeout(() => { if (o.isConnected) { o.gone(); main.focus({ preventScroll: true }); } }, calm ? 0 : 480); };
   v.addEventListener("error", () => { if (!shut) o.gone(); }); // no video, no opening
   o.querySelector("#swipe").onclick = up;
-  o.addEventListener("wheel", e => { e.preventDefault(); if (e.deltaY > 12) up(); }, { passive: false });
+  /* a trackpad keeps scrolling for a while after the fingers have left it, so a scroll that began before the video did doesn't count */
+  const opened = Date.now(); let last = 0, meant = false, moved = 0;
+  o.addEventListener("wheel", e => {
+    e.preventDefault(); const now = Date.now(); if (now - last > 200) { meant = now - opened > 600; moved = 0; } last = now;
+    if (meant && (moved += e.deltaY * (e.deltaMode ? 30 : 1)) > 40) up();
+  }, { passive: false });
   o.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageDown", "End", "Escape"].includes(e.key)) { e.preventDefault(); up(); } });
   /* the panel follows the finger, and goes once it has moved far enough or fast enough */
   let from = null, at = 0;
@@ -1405,7 +1412,7 @@ addEventListener("click", e => { if (trail.length) { trail.at(-1).y = scrollY; s
 $("#back").onclick = () => { clicked = 0; if (trail.length < 2) trail.unshift({ h: UP(here()), y: 0 }); location.hash = trail.at(-2).h; };
 function route(soft, back) {
   runFlush(); closeMark(); tip.hidden = true; net?.stop(); net = null;
-  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated && gated !== "login"); who(); shutOpening(h);
+  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated && gated !== "login"); who(); shutOpening(h); if (gated !== "wait") document.documentElement.classList.remove("hush");
   if (person()) localStorage.removeItem(PEEKED);
   else if (known && h.startsWith("lesson-") && lesson(h.slice(7))) ls.set(PEEKED, [...new Set([...(ls.get(PEEKED) || []), h.slice(7)])]);
   askToLogin();

@@ -4,7 +4,7 @@
 
 Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `js/app.js` draws the page that matches, so the server only ever sends one `index.html`.
 
-- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been learned. It's light at first and gets bolder with each successful review. Blue lines to related topics show only for the topic that is pointed at or tapped. On a first visit a short intro video plays here, and swiping or scrolling up shows the network. "Watch the intro" plays it again.
+- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been learned. It's light at first and gets bolder with each successful review. Blue lines to related topics show only for the topic that is pointed at or tapped. Until someone logs in or learns a post, each visit opens with a short intro video, and swiping or scrolling up shows the network. "Watch the intro" plays it again.
 - **Learn**: fundamentals first, then the advanced lessons, as a list or a map. Subtopics are optional and sit in a dropdown under their lesson.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.

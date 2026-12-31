@@ -186,7 +186,7 @@ button.textlink{border:0;padding:0;border-radius:0;font:500 16px/1.4 var(--ui);g
 /* the pop-up that asks a guest to log in */
 .join{padding:32px;text-align:center}.join>svg{width:84px;height:auto;margin:-6px auto 6px;display:block}.join h2{font-size:22px}.join::backdrop{background:#17120a99}.join #gbox{margin:22px 0 0}.join .google{margin-top:22px}.join p.small{margin-top:14px}
 /* the opening video on the home page */
-.still{overflow:hidden}#opening{position:fixed;inset:0;z-index:60;background:#fbeed9;transition:transform .55s cubic-bezier(.5,0,.2,1);touch-action:none;outline:0;overflow:hidden}#opening.up{transform:translateY(-100%)}
+.hush,.hush body{background:#fbeed9}.hush body>:not(#opening){visibility:hidden}.still{overflow:hidden}#opening{position:fixed;inset:0;z-index:60;background:#fbeed9;transition:transform .55s cubic-bezier(.5,0,.2,1);touch-action:none;outline:0;overflow:hidden}#opening.up{transform:translateY(-100%)}
 #opening video{display:block;width:100%;height:100%;object-fit:contain;cursor:pointer}#opening.fill video{object-fit:cover}
 #opening button{background:none;border:0;color:#17120a;min-height:0}#opening button:hover{filter:none}#opening .lit,#opening .lit button{color:#fff}#opening :focus-visible{outline-color:currentColor}
 #opening svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
