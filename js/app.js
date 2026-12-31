@@ -160,7 +160,8 @@ const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAP
 const avg = (l, f) => { const c = st(l.id)?.cards || []; return c.length ? c.reduce((a, x) => a + f(x), 0) / c.length : 0; };
 const strength = l => avg(l, grown), reviewed = l => avg(l, s => seen(s) ? 1 : 0);
 /* unlearning sets the review dates aside in "was-<lesson>", so learning the post again picks up where it was */
-function unlearn(l) { put("was-" + l.id, st(l.id)); put("state-" + l.id, null); }
+const sureUnlearn = l => sure(`Are you sure you want to unlearn: ${l.short || l.title}?`, "", "Unlearn");
+function unlearn(l) { if (!st(l.id)) return; put("was-" + l.id, st(l.id)); put("state-" + l.id, null); }
 function learn(l) { const was = data["was-" + l.id]; if (was) put("was-" + l.id, null); put("state-" + l.id, was || { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) }); }
 function rate(c, r) {
   if (!st(c.l.id)) return; // marked as unlearned in another tab meanwhile
@@ -442,7 +443,7 @@ function finish(l) {
   };
   wrote.oninput = () => flush.add(save); // kept even if they leave the page straight from the box
   wrote.onchange = save;
-  if (s) $("#unmark").onclick = () => { save(); unlearn(l); show(); };
+  if (s) $("#unmark").onclick = async () => { save(); if (await sureUnlearn(l) && box.isConnected) { unlearn(l); show(); } };
   else {
     $("#mark").onclick = () => { save(); if (!st(l.id)) learn(l); show(); };
     $("#toCards").onclick = () => toast(LOCK);
@@ -459,11 +460,22 @@ function dictPage() {
     /* names first: every word typed must start a word in the topic's name. Only when no name fits does it look inside the summaries. */
     const words = t => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), Q = words(find), has = t => { const W = words(t); return Q.every(q => W.some(w => w.startsWith(q))); };
     const named = L.filter(l => has([l.title, l.short, l.id, words(l.title.split(":")[0]).map(w => w[0]).join("")].join(" "))), hits = named.length ? named : L.filter(l => has(l.summary));
-    $("#terms").innerHTML = (named.length || !hits.length ? "" : `<p class="soft" style="padding:16px 0 0">No topic has that name. It's mentioned in:</p>`) + hits.map(l => `<div class="term"><div><h3>${esc(l.title)}</h3><span class="small soft">Learned ${pretty(st(l.id).on)}</span></div><div><p>${esc(l.summary)}</p><a href="#lesson-${esc(l.id)}">Read the full post</a></div></div>`).join("") || `<p style="padding:24px 0">Nothing in your dictionary matches that search.</p>`;
+    $("#terms").innerHTML = (named.length || !hits.length ? "" : `<p class="soft" style="padding:16px 0 0">No topic has that name. It's mentioned in:</p>`) + hits.map(l => `<div class="term"><div><h3>${esc(l.title)}</h3><span class="small soft">Learned ${pretty(st(l.id).on)}</span></div><div><p>${esc(l.summary)}</p><a href="#lesson-${esc(l.id)}">Read the full post</a></div><details class="more"><summary aria-label="More for ${esc(l.title)}" title="More"><span aria-hidden="true">⋯</span></summary><button type="button" data-unlearn="${esc(l.id)}">Mark as unlearned</button></details></div>`).join("") || `<p style="padding:24px 0">Nothing in your dictionary matches that search.</p>`;
   };
   $("#find").oninput = e => { find = e.target.value; draw(); };
+  $("#terms").onclick = async e => {
+    const b = e.target.closest("[data-unlearn]"), l = b && lesson(b.dataset.unlearn); if (!l) return;
+    const menu = b.closest("details").querySelector("summary");
+    if (!await sureUnlearn(l)) return menu.focus({ preventScroll: true });
+    unlearn(l); const y = scrollY; dictPage(); scrollTo(0, y); main.focus({ preventScroll: true });
+  };
   draw();
 }
+/* a "⋯" menu closes on Escape, on a click elsewhere and when another one opens */
+const shutMenus = but => document.querySelectorAll("details.more[open]").forEach(d => { if (d !== but) d.open = false; });
+addEventListener("click", e => shutMenus(e.target.closest?.("details.more")));
+addEventListener("keydown", e => { const d = e.key === "Escape" && document.querySelector("details.more[open]"); if (d) { d.open = false; d.querySelector("summary").focus(); } });
+addEventListener("focusin", e => shutMenus(e.target.closest?.("details.more")));
 
 /* ---------- research papers ----------
    "paper-<arXiv id>" = { t, u, why, topics: [lesson id or "~Topic name"], notes, at } */
