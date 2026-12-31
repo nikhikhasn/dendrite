@@ -425,10 +425,8 @@ function lessonPage(id) {
     catch (err) { console.warn(err); if ($("#enrichMsg")) { $("#enrichMsg").textContent = why(err); $("#enrich").disabled = false; } }
   };
 }
-/* A post counts as learned after "I've learned this" or an answer in their own words, and in no other way.
-   A stray key or two isn't an answer. What they wrote is kept in "words-<lesson>", also after "Mark as unlearned",
-   and what was already there never marks a post by itself: only something newly typed does. */
-const isAnswer = t => (t.match(/[\p{L}\p{N}]/gu) || []).length >= 8;
+/* Only the "I've learned this" button marks a post as learned, and that opens its flashcards.
+   What they write is kept in "words-<lesson>", also after "Mark as unlearned", and marks nothing. */
 const LOCK = "Choose “I've learned this” first";
 function finish(l) {
   const box = $("#finish"), s = st(l.id), nx = nextUp(), up = lesson(l.under), K = "words-" + l.id;
@@ -441,19 +439,13 @@ function finish(l) {
     flush.delete(save);
     const text = wrote.value.trim(); if (text === (data[K]?.text || "")) return;
     put(K, text ? { at: Date.now(), text } : null);
-    if (!st(l.id) && isAnswer(text)) learn(l);
   };
-  let pressing = false; // a button in this box is being pressed, so it must not be redrawn under the pointer
-  box.onpointerdown = e => { pressing = !!e.target.closest("button,a"); };
-  wrote.oninput = () => { flush.add(save); pressing = false; }; // kept even if they leave the page straight from the box
-  wrote.onchange = () => { save(); if (!s && st(l.id) && !pressing) finish(l); };
+  wrote.oninput = () => flush.add(save); // kept even if they leave the page straight from the box
+  wrote.onchange = save;
   if (s) $("#unmark").onclick = () => { save(); unlearn(l); show(); };
   else {
     $("#mark").onclick = () => { save(); if (!st(l.id)) learn(l); show(); };
-    /* greyed out until the post is learned. A newly typed answer counts too, so it opens while they type. */
-    const go = $("#toCards"), lock = () => { const t = wrote.value.trim(), open = !!st(l.id) || (isAnswer(t) && t !== (data[K]?.text || "")); go.setAttribute("aria-disabled", !open); open ? go.removeAttribute("title") : go.title = LOCK; };
-    go.onclick = () => { save(); if (st(l.id)) location.hash = "test-cards-" + l.id; else toast(LOCK); };
-    wrote.addEventListener("input", lock);
+    $("#toCards").onclick = () => toast(LOCK);
   }
 }
 
