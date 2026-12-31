@@ -7,6 +7,9 @@ window.DENDRITE = {
   /* Set to true once reminder emails are set up. It shows their switch in Settings. See docs/REMINDERS.md. */
   reminders: false,
 
+  /* Where people can write to you, shown on the privacy page. This file is public, so use an address made for the site. */
+  contact: "",
+
   ai: {
     /* The address of your own server function that holds an AI key for the whole site, such as "/api/ai".
        Leave it empty until you have one. See docs/AI.md. */

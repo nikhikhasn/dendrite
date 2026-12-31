@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": { "api/reminders.mjs": { "maxDuration": 60, "includeFiles": "{index.html,lessons/**}" } },
+  "functions": { "api/reminders.mjs": { "maxDuration": 300, "includeFiles": "{index.html,lessons/**}" } },
   "crons": [{ "path": "/api/reminders", "schedule": "0 12 * * *" }]
 }

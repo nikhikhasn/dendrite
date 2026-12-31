@@ -73,13 +73,21 @@ export async function GET(request) {
 
   const site = E.SITE_URL ? E.SITE_URL.replace(/\/*$/, "/") : `https://${E.VERCEL_PROJECT_PRODUCTION_URL}/`, all = lessons(), count = { sent: 0, quiet: 0, failed: 0 };
   /* Gmail unless MAIL_HOST names another mail server */
-  const post = nodemailer.createTransport({ host: E.MAIL_HOST || "smtp.gmail.com", port: 465, secure: true, auth: { user: E.MAIL_LOGIN || E.MAIL_USER, pass: E.MAIL_PASSWORD.replace(/ /g, "") }, connectionTimeout: 15000 });
-  for (const { user_id, value } of await rows("select=user_id,value&key=eq.reminders&order=user_id")) {
-    if (value?.on === false) continue;
-    try { count[await remind(user_id, value?.zone, all, site, post) ? "sent" : "quiet"]++; }
-    catch (e) { console.error("One reminder failed:", e.message); count.failed++; } // the others still go out
-  }
-  return Response.json(count);
+  const post = nodemailer.createTransport({ pool: true, maxConnections: 3, host: E.MAIL_HOST || "smtp.gmail.com", port: 465, secure: true, auth: { user: E.MAIL_LOGIN || E.MAIL_USER, pass: E.MAIL_PASSWORD.replace(/ /g, "") }, connectionTimeout: 15000 });
+  /* Gmail allows about 500 emails a day, and Vercel stops this function after five minutes. When there are too many people for one day,
+     the random order means it isn't always the same ones who miss out. */
+  const people = (await rows("select=user_id,value&key=eq.reminders&order=user_id")).filter(p => p.value?.on !== false).map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  const limit = Number(E.MAIL_LIMIT) || 400, end = Date.now() + 270000; let full = false, going = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (people.length && !full && count.sent + going < limit && Date.now() < end) {
+      const { user_id, value } = people.pop(); going++;
+      try { count[await remind(user_id, value?.zone, all, site, post) ? "sent" : "quiet"]++; }
+      catch (e) { console.error("One reminder failed:", e.message); count.failed++; full ||= e.code === "EAUTH" || /sending limit|5\.4\.5/i.test(e.message); } // the others still go out, unless the mailbox itself refuses
+      going--;
+    }
+  }));
+  post.close();
+  return Response.json({ ...count, left: people.length });
 }
 
 export async function POST(request) {

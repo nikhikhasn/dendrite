@@ -37,6 +37,7 @@ Run this in the project folder, then open http://localhost:8000. Everyone needs 
 
 ```
 index.html          the page itself, which loads everything else
+privacy.html        what the site saves about people, readable without logging in
 css/styles.css      the design. The colors are at the top
 js/
   app.js            pages, review schedule, saving, log-in, stats

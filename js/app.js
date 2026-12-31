@@ -845,13 +845,18 @@ const G = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><p
 const doorway = inner => { main.innerHTML = `<section class="door"><div class="doorway">${inner}</div>${backend ? "" : `<p class="preview"><strong>Preview.</strong> Accounts aren't connected yet, so this doesn't log anyone in.</p>`}</section>`; };
 function waitPage() { main.innerHTML = `<section class="door"><p role="status" class="sr">Loading your progress</p></section>`; return "wait"; }
 function loginPage() {
-  doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Your lessons, answers and notes, on any device.</p>
-    <button type="button" class="google" id="google">${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>`);
+  doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Short lessons on AI and machine learning, with flashcards and real-life questions that help you remember them.</p>
+    <div id="gbox"${backend?.googleButton ? "" : " hidden"}></div><button type="button" class="google" id="google"${backend?.googleButton ? " hidden" : ""}>${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>
+    ${backend ? `<p class="small soft"><a href="privacy.html">Privacy</a></p>` : ""}`);
+  const failed = err => { console.warn(err); if ($("#google")) { $("#google").disabled = false; $("#loginErr").hidden = false; $("#loginErr").textContent = "That didn't work. Try again."; } };
+  /* Google's own button first, and ours if it can't load */
+  const ours = () => { if ($("#gbox")) { $("#gbox").hidden = true; $("#google").hidden = false; } };
+  backend?.googleButton?.($("#gbox"), { started: () => tab.set(ENTER, 1), failed: e => { ours(); failed(e); } }).catch(e => { console.warn(e); ours(); });
   $("#google").onclick = async e => {
     tab.set(ENTER, 1);
     if (!backend) { tab.set(DEMO, { name: "", email: "learner@example.com" }); onward(); return; }
     e.currentTarget.disabled = true;
-    try { await backend.signIn(); } catch (err) { console.warn(err); if ($("#google")) { $("#google").disabled = false; $("#loginErr").hidden = false; $("#loginErr").textContent = "That didn't work. Try again."; } }
+    try { await backend.signIn(); } catch (err) { failed(err); }
   };
   return "login";
 }

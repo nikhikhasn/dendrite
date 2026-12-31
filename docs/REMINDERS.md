@@ -31,7 +31,7 @@ People see the address the emails come from. A separate Gmail account for the si
 
 The app password, the secret key and `CRON_SECRET` belong only in Vercel, never in this repository or a chat. If you change the Google account's password, create a new app password.
 
-Gmail allows about [500 emails a day](https://support.google.com/mail/answer/22839). The first ones may land in spam, so ask people to mark them as "not spam".
+Gmail allows about [500 emails a day](https://support.google.com/mail/answer/22839), so the site stops at 400. Set `MAIL_LIMIT` in Vercel to change that. On a day with more people than that, a random part of them get no email. The first ones may land in spam, so ask people to mark them as "not spam".
 
 ## Check that it works
 

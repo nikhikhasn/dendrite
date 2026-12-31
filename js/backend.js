@@ -4,8 +4,25 @@
    Inside Claude the site saves with Claude instead, so this file does nothing there. */
 if (!window.claude) {
 const URL_ = "https://xfzehldghcvoehgtpvfq.supabase.co", KEY_ = "sb_publishable_uz5oeFREcDY6Dm-ReLPh-g_dIdgOLU2";
+const GOOGLE = "344834626448-b1ff08l8uvqscl1fnbodcp3khbobe9kb.apps.googleusercontent.com"; // the Google client ID, public too
 const db = window.supabase.createClient(URL_, KEY_, { auth: { flowType: "pkce" } }); // pkce answers with ?code=, because the site uses the # part for its pages
 const ok = ({ data, error }) => { if (error) throw error; return data; };
+
+/* Google's own button. Google then says "continue to" this site's address, not Supabase's.
+   Google signs a note saying who the person is, and Supabase checks it. The nonce ties that note to this visit. */
+const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+let google, now;
+const loadGoogle = () => google ??= (async () => {
+  await new Promise((done, fail) => {
+    const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = done; s.onerror = () => fail(new Error("Google's button didn't load"));
+    setTimeout(s.onerror, 6000); document.head.append(s);
+  });
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(32))), hashed = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce)));
+  window.google.accounts.id.initialize({ client_id: GOOGLE, nonce: hashed, callback: async r => {
+    now.started();
+    try { ok(await db.auth.signInWithIdToken({ provider: "google", token: r.credential, nonce })); } catch (e) { now.failed(e); }
+  } });
+})().catch(e => { google = null; throw e; });
 
 window.DENDRITE.backend = {
   /* Tells the site who is signed in, now and whenever it changes. The setTimeout matters:
@@ -19,6 +36,13 @@ window.DENDRITE.backend = {
       setTimeout(() => cb(u ? { id: u.id, name: u.user_metadata?.full_name || u.email, email: u.email } : null));
     });
   },
+  /* draws Google's button in the box. started() runs once the person has chosen an account, failed(error) if that didn't work */
+  async googleButton(box, on) {
+    now = on; await loadGoogle(); if (!box.isConnected) return;
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    window.google.accounts.id.renderButton(box, { theme: dark ? "filled_black" : "outline", size: "large", text: "continue_with", logo_alignment: "center", width: Math.min(400, Math.floor(box.clientWidth)) });
+  },
+  /* the way round if that button can't load. Google's page then shows Supabase's address */
   async signIn() { ok(await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } })); },
   async signOut() { ok(await db.auth.signOut({ scope: "local" })); }, // this browser only
 

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy - Dendrite</title>
+<meta name="description" content="What Dendrite saves about you, who can see it, and how to have it deleted.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+<style>.narrow h2{margin:1.6em 0 .5em}.narrow li{margin:0 0 .5em}.narrow{overflow-wrap:break-word}</style>
+</head>
+<body>
+<header><a class="brand" href="./" title="Home">Dendrite</a></header>
+<main class="narrow">
+<h1>Privacy</h1>
+<p class="soft small">Last changed December 30, 2026</p>
+<p>Dendrite is a free personal project for learning AI and machine learning. It saves what it needs to remember your progress. It has no ads and no tracking, and your information is never sold.</p>
+
+<h2>What is saved</h2>
+<ul>
+<li><strong>From Google, when you log in:</strong> your name, email address and profile picture link. They're used to log you in and, if reminders are on, to email you. Dendrite can't see your Google password, your mail or your files.</li>
+<li><strong>What you do here:</strong> the name you choose, the lessons you've read, your answers and scores, your review dates, how much time you spend on each topic, and the papers and notes you save.</li>
+<li><strong>Your time zone</strong>, so that review dates and reminders fall on the right day.</li>
+</ul>
+
+<h2>Where it is kept</h2>
+<p>Your account and progress are in a database at <a href="https://supabase.com/privacy">Supabase</a>, in the United States. A copy stays in your browser so the site loads quickly, and logging out removes it once everything is saved. <a href="https://vercel.com/legal/privacy-policy">Vercel</a> hosts the site, and <a href="https://policies.google.com/privacy">Google</a> handles the log-in, the fonts and the reminder emails. These companies receive technical details such as your IP address when you use the site.</p>
+
+<h2>Who can see it</h2>
+<p>Other people who use Dendrite can't see your progress. The person who runs Dendrite can see everything saved in the database, including your email address and your answers. They use it only to run the site and fix problems.</p>
+
+<h2>Reminder emails</h2>
+<p>Dendrite may email you when flashcards or lessons are waiting, at most once a day. You can stop these emails in Settings or with the link at the bottom of each one.</p>
+
+<h2>AI keys</h2>
+<p>You can add your own key for Claude, OpenAI or Gemini. It's optional. The key stays in your browser and is never saved by Dendrite. When you use an AI feature, the question and your answer go straight from your browser to the company you chose. Logging out deletes the key.</p>
+
+<h2>Deleting your account</h2>
+<p>To have your account and everything in it deleted, or to ask for a copy, <span id="contact">write to the person who runs Dendrite on <a href="https://github.com/nikhikhasn/dendrite/issues">GitHub</a>. Messages there are public, so don't include your email address or anything private</span>.</p>
+
+<h2>Changes</h2>
+<p>If this page changes, the date at the top changes too.</p>
+</main>
+<script src="js/config.js"></script>
+<script>
+/* the address comes from "contact" in js/config.js */
+const to = window.DENDRITE.contact;
+if (to) {
+  const a = document.createElement("a"); a.href = "mailto:" + to; a.textContent = to;
+  document.getElementById("contact").replaceChildren("write to ", a, " from the email address you log in with");
+}
+</script>
+</body>
+</html>
