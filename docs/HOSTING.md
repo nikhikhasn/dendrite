@@ -17,7 +17,7 @@ From then on, every push to `main` updates the site. `.vercelignore` keeps the d
 
 ## Count visitors
 
-`js/count.js` uses Vercel Web Analytics, which is free up to 50,000 page views a month and sets no cookies. To switch it on, open the project in Vercel, choose Analytics, then Enable, and deploy again. Until then the counting does nothing.
+`js/count.js` uses Vercel Web Analytics, which is free up to 50,000 page views a month and sets no cookies. To switch it on, open the project in Vercel, choose Analytics, then Enable, and deploy again. Until then the counting does nothing. On dendrite-zeta.vercel.app it has been on since December 31, 2026.
 
 The free plan has no custom events, so each step is sent as a page with a made-up address. In Analytics, look at Visitors by page:
 
