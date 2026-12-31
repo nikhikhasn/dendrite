@@ -44,6 +44,7 @@ js/
   figures.js        the interactive figures in the lessons
   marking.js        marking by keywords
   ai.js             the optional AI, one shape for every provider
+  theme.js          light or dark mode
   config.js         settings. Public, so no secrets
   backend.js        the connection to Supabase: log-in and saved progress
   vendor/           the Supabase library, unchanged

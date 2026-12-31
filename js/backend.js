@@ -39,7 +39,7 @@ window.DENDRITE.backend = {
   /* draws Google's button in the box. started() runs once the person has chosen an account, failed(error) if that didn't work */
   async googleButton(box, on) {
     now = on; await loadGoogle(); if (!box.isConnected) return;
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = window.dendriteTheme.dark();
     window.google.accounts.id.renderButton(box, { theme: dark ? "filled_black" : "outline", size: "large", text: "continue_with", logo_alignment: "center", width: Math.min(400, Math.floor(box.clientWidth)) });
   },
   /* the way round if that button can't load. Google's page then shows Supabase's address */

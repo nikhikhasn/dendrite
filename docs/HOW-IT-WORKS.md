@@ -9,7 +9,7 @@ Each page has an address after the `#`, such as `#learn` or `#lesson-attention`.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
 - **Test**: flashcards and real-life scenarios.
-- **Account**, the circle with the person's initial: Settings (name, email, reminder emails, AI key, log out, delete account) and Stats.
+- **Account**, the circle with the person's initial: Settings (name, email, reminder emails, dark mode, AI key, log out, delete account) and Stats.
 
 ## Logging in
 

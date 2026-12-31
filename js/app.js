@@ -926,6 +926,7 @@ const IC = {
   bell: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
   out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
+  moon: icon(`<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/>`),
   bin: icon(`<path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/>`),
   time: icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>`),
   right: icon(`<circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.700L16 9.500"/>`),
@@ -945,6 +946,7 @@ function settingsPage(renaming) {
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
     ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(an example until accounts are connected)</span>`}</p>`)}
     ${backend && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
+    ${setting("moon", "Dark mode", "", `<label class="flip"><input type="checkbox" role="switch" id="darkSwitch" aria-label="Dark mode" ${window.dendriteTheme.dark() ? "checked" : ""}></label>`)}
     ${setting("ai", "AI", `<p>${!inClaude && !k && own && !window.DENDRITE?.ai?.siteUrl ? GAINS + (on ? "" : " Turn on Use AI to add a key.") : !on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "AI isn't available on this site."}</p>
       ${own || inClaude || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
       ${!on ? "" : inClaude ? `<details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>` : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
@@ -953,6 +955,7 @@ function settingsPage(renaming) {
   if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
   $("#logout").onclick = logOut; if ($("#deleteMe")) $("#deleteMe").onclick = deleteAccount;
   if ($("#dropKey")) $("#dropKey").onclick = () => { localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
+  $("#darkSwitch").onchange = e => window.dendriteTheme.set(e.target.checked);
   if ($("#mailSwitch")) $("#mailSwitch").onchange = e => put("reminders", { ...data.reminders, on: e.target.checked });
   if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); settingsPage(); $("#aiSwitch").focus(); };
   wireKey(t => { settingsPage(); toast(t); });
@@ -1060,7 +1063,7 @@ const go = h => { if (here() === h) { follow(); route(); } else location.hash = 
 addEventListener("pagehide", runFlush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) runFlush(); if (!document.hidden && col) dirty.forEach(push); else if (!document.hidden && me) signedIn(me); });
 
-chooseAI();
+window.dendriteTheme.apply(); chooseAI();
 /* after a reload, carry on where they were, even if the address lost its last part */
 { const old = tab.get(TRAIL), last = old?.trail?.at?.(-1); if (last && Date.now() - old.at < 72e5 && (!location.hash || last.h === here())) { trail = old.trail.filter(x => !x.h.startsWith("login")); if (trail.length && here() !== last.h) location.hash = last.h; } }
 { const resumed = trail.length > 0; if (!resumed) follow(); route(false, resumed); }
