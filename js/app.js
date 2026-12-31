@@ -17,8 +17,8 @@ const here = () => location.hash.slice(1) || "home";
 
 /* ---------- storage ----------
    One flat map of small documents: "state-<lesson>", "paper-<arXiv id>", "hist-<lesson>", "words-<lesson>" (their own
-   sentences, from before the quiz), "post-<lesson>" (opened, read to the end, quiz results), "marks-<lesson>" (highlights
-   and comments), "was-<lesson>" (review dates of a post marked as unlearned), "lesson-<id>" (written by AI),
+   sentences, from before the quiz), "post-<lesson>" (opened, read to the end, quiz results, and when it was last marked as unlearned), "marks-<lesson>" (highlights
+   and comments), "lesson-<id>" (written by AI),
    "try-<time>", "profile" (the name they chose), "log-<month>-<browser>" (time spent and answers, for the stats),
    "reminders" (reminder emails on or off, and their time zone), "reminded" (the day of the last one).
    Always kept in this browser. Inside claude.ai it is also synced to the artifact's database, and on the hosted
@@ -81,13 +81,15 @@ const guestWork = () => { ls.set("dendrite-can-save", 1); return ls.get("dendrit
 /* what the account holds, plus anything changed here that hasn't reached it yet */
 function take(next, c) {
   dirty.forEach(k => { if (data[k]) next[k] = data[k]; else delete next[k]; });
+  const old = data, did = tidy(next); did.forEach(k => dirty.add(k));
   const shown = o => canon(Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith("log-")))); // the log grows all the time, so it alone is no reason to redraw
   const changed = shown(next) !== shown(data), first = !col;
   data = next; col = c; keep(); status(); badge();
-  if (first) dirty.forEach(push);
+  (first ? dirty : did).forEach(push);
   if (first && backend) { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (zone && data.reminders?.zone !== zone) put("reminders", { on: data.reminders?.on !== false, zone }); }
   if (gated === "wait" || (gated === "name" && myName()) || (changed && !busy() && gated !== "stay")) route(true);
   else if (changed && here().startsWith("lesson-") && !card) { paint(here().slice(7)); const l = lesson(here().slice(7)); if (l && !quiz?.got.length && !flush.size) finish(l); }
+  restarted(old);
 }
 /* the hosted site: the backend says who is signed in. Each person's progress has its own place in this browser. */
 async function signedIn(u) {
@@ -191,7 +193,7 @@ function deleteAccount() {
 addEventListener("storage", e => {
   if (!e.newValue) return;
   if (e.key === shelf + "-unsynced") JSON.parse(e.newValue).forEach(k => dirty.add(k));
-  if (e.key === shelf) { data = JSON.parse(e.newValue); badge(); if (document.hidden && !busy()) route(true); }
+  if (e.key === shelf) { const old = data; data = JSON.parse(e.newValue); badge(); if (document.hidden && !busy()) route(true); else restarted(old); }
 });
 /* back to Home, as someone who is only looking around */
 function leave() { trail = []; who(); go("home"); }
@@ -225,15 +227,13 @@ const nextUp = () => mains().find(l => !st(l.id)); // subtopic posts are optiona
    ones they got right. The same rule is in api/_reminder.mjs. */
 const deckOf = l => {
   const s = st(l.id); if (!s) return [];
-  return [...l.cards.map((c, i) => ({ ...c, l, i, s: s.cards[i] || { box: 0, due: day() } })).filter(c => l.quiz || !s.skip?.includes(c.i)),
-    ...Object.keys(s.quiz || {}).filter(k => l.quiz?.[k]).map(k => ({ ...l.quiz[k], l, i: "q" + k, s: s.quiz[k] }))];
+  return [...l.cards.map((c, i) => ({ ...c, l, i, era: s.at, s: s.cards[i] || { box: 0, due: day() } })).filter(c => l.quiz || !s.skip?.includes(c.i)),
+    ...Object.keys(s.quiz || {}).filter(k => l.quiz?.[k]).map(k => ({ ...l.quiz[k], l, i: "q" + k, era: s.at, s: s.quiz[k] }))];
 };
 const cards = () => learned().flatMap(deckOf);
 const seen = s => !!(s?.seen || s?.box > 0); // answered in a review at least once
 const dueCards = () => cards().filter(c => c.s.due <= day());
-/* a first review counts at any time, and so does the first one after relearning a lesson (`again`) */
-const ready = c => !seen(c.s) || c.s.again || c.s.due <= day();
-const early = c => c.s.again && seen(c.s) && c.s.due > day();
+const ready = c => !seen(c.s) || c.s.due <= day(); // a first review counts at any time
 /* how grown a branch is: 0 when only read, a clear step at the first review, then slower */
 const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAPS.length)));
 const avg = (l, f) => { const c = deckOf(l).map(x => x.s); return c.length ? c.reduce((a, x) => a + f(x), 0) / c.length : 0; };
@@ -245,29 +245,46 @@ const boldness = l => { const s = st(l.id); return !s ? 0 : s.bold ?? (reviewed(
    Posts opened before this was kept are known from the time spent on them. */
 const went = id => data["post-" + id];
 const spentOn = id => Object.keys(data).some(k => k.startsWith("log-") && (data[k].by?.[id] || 0) > (data[k].kind?.[id]?.x || 0));
-const stage = id => st(id) ? 3 : went(id)?.end ? 2 : went(id) || spentOn(id) ? 1 : 0;
+const stage = id => st(id) ? 3 : went(id)?.end ? 2 : went(id)?.at || (!since(id) && spentOn(id)) ? 1 : 0;
 const STAGES = ["", "33%: opened", "67%: read, quiz not passed yet", "100%: learned"];
 const ring = n => `<svg class="ring" viewBox="0 0 24 24" role="img" aria-label="${STAGES[n]}"><title>${STAGES[n]}</title><circle cx="12" cy="12" r="9"/><circle class="on" cx="12" cy="12" r="9" pathLength="3" stroke-dasharray="${n} 3" transform="rotate(-90 12 12)"/>${n === 3 ? `<path d="M8.200 12.300l2.600 2.600 5-5.400"/>` : ""}</svg>`;
 const stateHtml = (l, other) => { const n = stage(l.id); return n ? `<span class="state">${ring(n)}</span>` : other || `<span class="state soft">${mins(l)} min</span>`; };
-/* unlearning sets the review dates aside in "was-<lesson>", and learning the lesson again brings them back. The branch starts over
-   in grey: bold is 0 and every card is marked `again` until it's answered, so that only new answers make it bold */
-const anew = s => { const f = c => c && { ...c, again: true }; return { ...s, bold: 0, cards: s.cards.map(f), ...(s.quiz ? { quiz: Object.fromEntries(Object.entries(s.quiz).map(([k, c]) => [k, f(c)])) } : {}) }; };
 const sureUnlearn = l => sure(`Are you sure you want to unlearn: ${l.short || l.title}?`, "", "Unlearn");
-function unlearn(l) { if (!st(l.id)) return; put("was-" + l.id, st(l.id)); put("state-" + l.id, null); }
-function learn(l) { const was = data["was-" + l.id]; if (was) put("was-" + l.id, null); put("state-" + l.id, was ? anew(was) : { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) }); }
+/* unlearning puts a lesson back to the start: its reviews, quiz result and progress ring go. Past answers, quiz scores and time
+   stay for the stats, and so do highlights. `from` is when, so that a quiz or round begun before it, in any tab, isn't picked up. */
+const afresh = w => { const { n, best, at, own } = w?.quiz || {}; return { from: Date.now(), ...(n ? { quiz: { at, n, best, own, miss: [] } } : {}) }; };
+const since = id => went(id)?.from || 0;
+function unlearn(l) { if (!st(l.id)) return; quiz = null; ends?.disconnect(); put("state-" + l.id, null); put("post-" + l.id, afresh(went(l.id))); } // in this order, so that other tabs hear of `from` last
+const learn = l => put("state-" + l.id, { at: Date.now(), on: day(), cards: l.cards.map(() => ({ box: 0, due: day(1) })) });
+/* unlearning used to set the reviews aside in "was-<lesson>" and bring them back, each marked `again` or `part`. Those lessons
+   start afresh too. Gives the names of the documents it changed. */
+function tidy(docs) {
+  const did = [];
+  for (const k of Object.keys(docs)) {
+    const id = k.slice(k.indexOf("-") + 1), fresh = c => c?.again || c?.part ? { box: 0, due: day(1) } : c;
+    if (k.startsWith("was-")) { if (!docs["state-" + id]) { docs["post-" + id] = afresh(docs["post-" + id]); did.push("post-" + id); } delete docs[k]; did.push(k); }
+    else if (k.startsWith("state-") && /"(again|part)":true/.test(JSON.stringify(docs[k]))) { const s = docs[k]; docs[k] = { ...s, cards: s.cards.map(fresh), ...(s.quiz ? { quiz: Object.fromEntries(Object.entries(s.quiz).map(([i, c]) => [i, fresh(c)])) } : {}) }; did.push(k); }
+  }
+  return did;
+}
+/* a lesson was unlearned in another tab or on another device while it, or a round with its cards, is open here */
+function restarted(old) {
+  const h = here(), moved = id => (old["post-" + id]?.from || 0) !== since(id), l = h.startsWith("lesson-") && lesson(h.slice(7));
+  if (l && $("#finish") && moved(l.id)) { quiz = null; finish(l); }
+  else if (/^test-(cards|practice|repeat)/.test(h) && deck?.list.some(c => moved(c.l.id))) route(true);
+}
 function rate(c, r) {
-  if (!st(c.l.id)) return; // marked as unlearned in another tab meanwhile
+  if (st(c.l.id)?.at !== c.era) return; // marked as unlearned in another tab meanwhile
   const s = JSON.parse(JSON.stringify(st(c.l.id)));
   let box = c.s.box;
-  if (r === 0) box = 0; else if (r === 2 && !(early(c) && box)) box = Math.min(GAPS.length - 1, box + 1);
-  const next = { box, due: nextDue(c, r), seen: day(), ...(r === 1 && c.s.again ? { part: true } : {}) }, D = deckOf(c.l);
+  if (r === 0) box = 0; else if (r === 2) box = Math.min(GAPS.length - 1, box + 1);
+  const next = { box, due: day(nextGap(c, r)), seen: day() }, D = deckOf(c.l);
   c.from ??= boldness(c.l); // correcting a mark counts from where the branch was before this card
-  s.bold = Math.max(c.from, Math.min(1, D.map(x => x.i === c.i ? next : x.s).filter(x => x.box > 0 && !x.again && !x.part).length / enough(D.length)));
+  s.bold = Math.max(c.from, Math.min(1, D.filter(x => (x.i === c.i ? box : x.s.box) > 0).length / enough(D.length)));
   if (typeof c.i === "string") (s.quiz ??= {})[c.i.slice(1)] = next; else s.cards[c.i] = next;
   put("state-" + c.l.id, s);
 }
 /* right after reading, a right answer is easy, so check again tomorrow */
-const nextDue = (c, r) => early(c) && r && c.s.box ? c.s.due : day(nextGap(c, r)); // answered before its day after relearning: the date stays
 const nextGap = (c, r) => !seen(c.s) && st(c.l.id)?.on === day() ? 1 : gapFor(c.s.box, r);
 /* forgot: back to tomorrow. shaky: repeat the last gap. got it: next gap up */
 const gapFor = (box, r) => r === 0 ? 1 : r === 1 ? GAPS[box] : GAPS[Math.min(GAPS.length - 1, box + 1)];
@@ -452,7 +469,7 @@ function showPick(id) {
   const l = id && lesson(id), box = $("#pick"), go = x => `<button class="link" data-go="${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</button>`; box.hidden = !l; $(".home").classList.toggle("picking", !!l);
   if (!l) return;
   const s = st(id), rel = (l.rel || []).map(lesson).filter(Boolean), up = lesson(l.under) || (!l.hub && hubFor(l.parent));
-  box.innerHTML = `<h2>${esc(l.title)}</h2><p>${up ? `Part of ${go(up)}. ` : l.hub ? "Parent topic. " : ""}${!s ? "Not learned yet" : boldness(l) === 1 ? "Reviewed" : boldness(l) || deckOf(l).some(c => seen(c.s) && !c.s.again) ? "Partly reviewed" : "Not reviewed yet"}</p>
+  box.innerHTML = `<h2>${esc(l.title)}</h2><p>${up ? `Part of ${go(up)}. ` : l.hub ? "Parent topic. " : ""}${!s ? "Not learned yet" : boldness(l) === 1 ? "Reviewed" : reviewed(l) ? "Partly reviewed" : "Not reviewed yet"}</p>
     ${parts(l).length ? `<h3>Subtopics</h3><div data-parts="${esc(id)}">${partsHtml(l)}</div>` : ""}
     ${l.hub ? `<h3>Lessons</h3>${insideHtml(l)}` : ""}
     ${rel.length ? `<p>Related: ${rel.map(x => !net.has(x.id) ? `<a href="#lesson-${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</a>` : go(x)).join(", ")}</p>` : ""}
@@ -620,7 +637,7 @@ function lessonPage(id) {
   const s = st(id), figAt = l.sections.findIndex(x => x.h === l.fig) + 1 || Math.ceil(l.sections.length / 2), sec = x => `<section><h2>${fmt(x.h)}</h2>${x.p.map(p => `<p>${fmt(p)}</p>`).join("")}${x.f ? `<div class="formula">${esc(x.f)}</div>` : ""}${x.c ? `<pre tabindex="0" aria-label="Code example"><code>${esc(x.c)}</code></pre>` : ""}${(x.a || []).map(p => `<p>${fmt(p)}</p>`).join("")}</section>`;
   const hasFig = Object.hasOwn(window.FIGURES, id), A = l.links.filter(x => !isPaper(x.u)); // A: links to other pages than papers
   main.innerHTML = `<section class="hero flat"><div><h1>${esc(l.title)}</h1><p>${esc(l.summary)}</p></div></section>
-  <article class="narrow" data-topic="${esc(id)}"><p class="small soft meta" style="font-family:var(--ui)">${mins(l)} minute read${s ? ` · Learned ${pretty(s.on)}` : ""}${(up => up ? ` · Part of <a href="#lesson-${esc(up.id)}">${esc(up.title)}</a>` : "")(lesson(l.under) || (!l.hub && hubFor(l.parent)))}${l.byClaude ? " · Written by Dendrite's AI, so check key facts against the links" : ""}</p>${firstHtml(l)}<p class="lead">${fmt(l.intro)}</p>
+  <article class="narrow" data-topic="${esc(id)}"><p class="small soft meta" style="font-family:var(--ui)">${mins(l)} minute read<span id="since"></span>${(up => up ? ` · Part of <a href="#lesson-${esc(up.id)}">${esc(up.title)}</a>` : "")(lesson(l.under) || (!l.hub && hubFor(l.parent)))}${l.byClaude ? " · Written by Dendrite's AI, so check key facts against the links" : ""}</p>${firstHtml(l)}<p class="lead">${fmt(l.intro)}</p>
   ${l.sections.slice(0, figAt).map(sec).join("")}${hasFig ? `<figure id="fig"></figure>` : ""}${l.sections.slice(figAt).map(sec).join("")}
   <h2>Where it's used</h2><div class="uses">${l.uses.map(u => `<div><h3>${fmt(u.h)}</h3><p>${fmt(u.p)}</p></div>`).join("")}</div>
   ${l.cases?.length ? `<h2>Who uses it, and how</h2>${l.cases.map(c => `<h3 class="who">${esc(c.h)}</h3><p>${fmt(c.p)} <a href="${esc(c.u)}">${esc(c.t)}</a></p>`).join("")}` : ""}
@@ -650,13 +667,13 @@ const QUIZ = "dendrite-quiz"; // the open quiz stays in this tab through a reloa
 let quiz = null;
 function startQuiz(l, fresh) {
   const Q = quizOf(l), old = !fresh && (quiz?.id === l.id ? quiz : tab.get(QUIZ));
-  if (old?.id === l.id && old.of === Q.length) { quiz = old; return; }
+  if (old?.id === l.id && old.of === Q.length && (old.since || 0) === since(l.id) && (st(l.id) || !old.done?.pass)) { quiz = old; return; }
   const order = shuffle(Q.map((_, i) => i)).slice(0, 10);
-  quiz = { id: l.id, of: Q.length, order, opts: order.map(i => shuffle(Q[i].o.map((_, k) => k))), got: [] };
+  quiz = { id: l.id, since: since(l.id), of: Q.length, order, opts: order.map(i => shuffle(Q[i].o.map((_, k) => k))), got: [] };
 }
 const saveQuiz = () => tab.set(QUIZ, quiz);
 function endQuiz(l) {
-  const n = quiz.order.length, ok = quiz.got.filter(k => k === 0).length, pct = Math.round(100 * ok / n), w = went(l.id) || { at: Date.now() }, q = w.quiz;
+  const n = quiz.order.length, ok = quiz.got.filter(k => k === 0).length, pct = Math.round(100 * ok / n), w = { at: Date.now(), ...went(l.id) }, q = w.quiz;
   const own = !!l.quiz?.length, miss = [...new Set([...(q?.own === own ? q.miss : []), ...quiz.order.filter((_, i) => quiz.got[i] !== 0)])];
   put("post-" + l.id, { ...w, end: true, quiz: { at: Date.now(), n: (q?.n || 0) + 1, best: Math.max(q?.best || 0, pct), own, miss } });
   quiz.done = { ok, n, pass: ok >= enough(n) }; saveQuiz();
@@ -721,6 +738,7 @@ function drawQuiz(l, box) {
 function finish(l, again) {
   const box = $("#finish"), s = st(l.id), nx = nextUp(), up = lesson(l.under), Q = quizOf(l), K = "words-" + l.id;
   if (!s || again || (quiz?.id === l.id ? quiz : tab.get(QUIZ))?.id === l.id) startQuiz(l, again); else quiz = null;
+  $("#since").textContent = s ? ` · Learned ${pretty(s.on)}` : "";
   const d = quiz?.done, missed = d ? quiz.order.filter((_, i) => quiz.got[i] !== 0) : [];
   const open = !Q.length ? false : d ? false : quiz && (!s || again || quiz.got.length);
   $("#ready").hidden = !!s && !open; fan(); // once it's learned, the box below says so itself
@@ -734,7 +752,7 @@ function finish(l, again) {
       ${missed.length ? `<ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}<br><span class="soft">${fmt(Q[i].a || Q[i].o[0])}</span></li>`).join("")}</ul>` : ""}
       ${data[K]?.text ? `<label for="recall">In my own words</label><textarea id="recall" rows="3" maxlength="3000">${esc(data[K].text)}</textarea>` : ""}
       <p class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}${Q.length ? `<button type="button" class="textlink" id="retry">${went(l.id)?.quiz ? "Retake the quiz" : "Take the quiz"}</button>` : ""}<button type="button" class="textlink" id="unmark">Mark as unlearned</button></p></div>${sprig}</div>`;
-    $("#unmark").onclick = async () => { runFlush(); if (await sureUnlearn(l) && box.isConnected) { unlearn(l); quiz = null; tab.set(QUIZ, null); finish(l); box.scrollIntoView({ block: "center" }); } };
+    $("#unmark").onclick = async () => { runFlush(); if (await sureUnlearn(l) && box.isConnected) { unlearn(l); finish(l); box.scrollIntoView({ block: "center" }); } };
     const wrote = $("#recall"); // sentences from before there was a quiz can still be read and changed
     if (wrote) {
       const save = () => { flush.delete(save); const text = wrote.value.trim(); if (text !== (data[K]?.text || "")) put(K, text ? { at: Date.now(), text } : null); };
@@ -747,9 +765,9 @@ function finish(l, again) {
 /* opened as soon as the page shows, read once its end has been on screen */
 let ends = null;
 function watchEnd(id) {
-  ends?.disconnect(); if (!went(id)) put("post-" + id, { at: Date.now() });
+  ends?.disconnect(); if (!went(id)?.at) put("post-" + id, { ...went(id), at: Date.now() });
   if (went(id).end) return;
-  ends = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { ends.disconnect(); if (here() === "lesson-" + id && !went(id)?.end) put("post-" + id, { ...went(id) || { at: Date.now() }, end: true }); } });
+  ends = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { ends.disconnect(); if (here() === "lesson-" + id && !went(id)?.end) put("post-" + id, { at: Date.now(), ...went(id), end: true }); } });
   ends.observe($("#finish"));
 }
 
@@ -1050,11 +1068,11 @@ function pastScenarios() {
 let deck = null;
 /* the round is remembered in this tab, so Back or a reload returns to the same card or result */
 const DECK = "dendrite-deck";
-const saveDeck = () => tab.set(DECK, { ...deck, now: undefined, list: deck.list.map(({ l, i, retry, was, extra }) => ({ id: l.id, i, retry, was, extra })) });
+const saveDeck = () => tab.set(DECK, { ...deck, now: undefined, list: deck.list.map(({ l, i, era, retry, was, extra }) => ({ id: l.id, i, era, retry, was, extra })) });
 function resumeDeck(at) {
-  if (deck?.at !== at) {
+  if (deck?.at !== at || deck.list.some(c => st(c.l.id)?.at !== c.era)) {
     const d = tab.get(DECK); if (d?.at !== at) return false;
-    const all = cards(), list = d.list.map(({ id, i, ...x }) => { const c = all.find(c => c.l.id === id && c.i === i); return c && { ...c, ...x }; });
+    const all = cards(), list = d.list.map(({ id, i, era, ...x }) => { const c = all.find(c => c.l.id === id && c.i === i && c.era === era); return c && { ...c, ...x }; });
     if (!list.length || list.includes(undefined)) return false;
     deck = { ...d, list };
     /* already answered before the reload: move on, so it isn't counted twice */
@@ -1106,7 +1124,7 @@ function cardPage() {
     : n.open ? (n.text ? `<p style="margin:0"><strong>You wrote:</strong> ${esc(n.text)}</p>` : "")
     : `<form id="typed"><label for="say">Your answer</label><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="A few words or keywords is enough"></textarea><p class="row" style="margin-top:12px"><button>Check</button><button type="button" class="quiet" id="dunno">I don't know</button></p></form>`;
   const low = n.open && matchMedia("(max-width:820px)").matches; // on a phone the card has scrolled away by then, so the branch grows beside the mark
-  const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(nextDue(c, v.r))}.` : "";
+  const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(day(nextGap(c, v.r)))}.` : "";
   main.innerHTML = `<div class="narrow"><div class="row" style="margin-bottom:10px"><span>Card ${d.i + 1} of ${d.list.length}${d.practice || c.extra ? " · Extra practice" : ""}${c.retry ? " · Second try" : ""}</span></div><div class="bar"><i style="width:${100 * d.i / d.list.length}%"></i></div>
   <div class="card"><p class="from">${esc(c.l.title)}</p><p class="q">${fmt(c.q)}</p>${low ? "" : sprig}</div>
   ${ask}
@@ -1602,6 +1620,7 @@ addEventListener("pagehide", () => { runFlush(); if (col && dirty.size) backend?
 document.addEventListener("visibilitychange", () => { if (document.hidden) runFlush(); if (!document.hidden && col) dirty.forEach(push); else if (!document.hidden && me) signedIn(me); });
 
 window.dendriteTheme.apply(); chooseAI();
+if (shelf === GUEST && tidy(data).length) keep();
 /* after a reload, carry on where they were, even if the address lost its last part */
 { const old = tab.get(TRAIL), last = old?.trail?.at?.(-1); if (last && Date.now() - old.at < 72e5 && (!location.hash || last.h === here())) { trail = old.trail.filter(x => !x.h.startsWith("login")); if (trail.length && here() !== last.h) location.hash = last.h; } }
 { const resumed = trail.length > 0; if (!resumed) follow(); route(false, resumed); }
