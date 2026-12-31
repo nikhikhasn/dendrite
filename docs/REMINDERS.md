@@ -1,16 +1,15 @@
 # Reminder emails
 
-Once a day, the site can email people about flashcards that are due, a scenario to retry or the next post. The wording is fixed and filled in from each person's saved progress, so there's no AI in it.
+The site can email people about flashcards that are waiting and their next lesson. It checks once a day. The wording is fixed and filled in from each person's saved progress, so there's no AI in it.
 
 They're off until you do the steps below. You need [hosting](HOSTING.md) and [accounts](BACKEND.md) first.
 
 ## When someone gets one
 
-- **Flashcards**: on the day a card's review date comes, then once a week while it waits.
-- **Scenario to retry**: a week or more after a score under 70%, once the person has been away for two days with no cards due.
-- **Next post**: after two days away with no cards due, then once a week.
+- **Flashcards**: a learned lesson's flashcards come back 1, 3 and 6 days later, then as often as the person chose in Settings (every 2 weeks, month or 3 months, or never). The email lists every topic that's waiting, with the next lesson below.
+- **Next lesson alone**: when no flashcards are waiting, after three days without an email or a visit.
 
-There's never more than one a day, and none when nothing is waiting. Dates follow each person's own time zone.
+There are at most three in any seven days and never two days in a row. Someone who has been away for two weeks gets one a week. Dates follow each person's own time zone.
 
 ## Turn them on, with a free Gmail address
 

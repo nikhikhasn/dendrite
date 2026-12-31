@@ -232,7 +232,7 @@ const deckOf = l => {
 };
 const cards = () => learned().flatMap(deckOf);
 const seen = s => !!(s?.seen || s?.box > 0); // answered in a review at least once
-const waits = l => { const { due } = repeatOf(l); return due <= day(); };
+const waits = l => { const { due } = repeatOf(l); return !!due && due <= day(); };
 const ready = c => !seen(c.s) || waits(c.l); // a first review counts at any time, and a repeat takes the whole deck
 /* how grown a branch is: 0 when only read, a clear step at the first review, then slower */
 const grown = s => !seen(s) ? 0 : Math.max(.2, Math.sqrt(Math.min(1, s.box / GAPS.length)));
@@ -750,7 +750,7 @@ function finish(l, again) {
       : `<div class="beside"><div><h3>${d.ok} of ${d.n} right</h3><p>You need ${enough(d.n)} to pass. Look again at:</p><ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}</li>`).join("")}</ul><p class="row"><button type="button" id="retry">Try again</button></p></div>${sprig}</div>`;
     if ($("#mark")) $("#mark").onclick = () => { learn(l); finish(l); askToLogin(); };
   } else {
-    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${boldness(l) === 1 ? `Its flashcards come back ${when(repeatOf(l).due)}.` : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
+    box.innerHTML = `<div class="beside"><div><h3>${d ? `${d.pass ? "Passed: " : ""}${d.ok} of ${d.n} right` : "Learned"}</h3><p>${boldness(l) === 1 ? repeatOf(l).due ? `Its flashcards come back ${when(repeatOf(l).due)}.` : "Its branch is bold in your network." : "Its flashcards are open. Get 80% right and this branch turns bold."}</p>
       ${missed.length ? `<ul class="missed">${missed.map(i => `<li>${fmt(Q[i].q)}<br><span class="soft">${fmt(Q[i].a || Q[i].o[0])}</span></li>`).join("")}</ul>` : ""}
       ${data[K]?.text ? `<label for="recall">In my own words</label><textarea id="recall" rows="3" maxlength="3000">${esc(data[K].text)}</textarea>` : ""}
       <p class="row"><a class="btn" href="#test-cards-${esc(l.id)}">Go to flashcards</a>${nx ? `<a class="textlink" href="#lesson-${esc(nx.id)}">Next: ${esc(nx.short || nx.title)}</a>` : ""}${up ? `<a class="textlink" href="#lesson-${esc(up.id)}">Back to ${esc(up.short || up.title)}</a>` : ""}${Q.length ? `<button type="button" class="textlink" id="retry">${went(l.id)?.quiz ? "Retake the quiz" : "Take the quiz"}</button>` : ""}<button type="button" class="textlink" id="unmark">Mark as unlearned</button></p></div>${sprig}</div>`;
@@ -1094,19 +1094,21 @@ function keepRound(l, first, at = Date.now()) {
   put(k, { ...data[k], rounds: [...(data[k]?.rounds || []), { at, v, n: first.length }].slice(-30) });
 }
 /* ---------- repeats ----------
-   A learned lesson's flashcards come back three times in the week after it, then once a month.
-   A whole round on or after that day counts as the repeat. */
-const REPEATS = [1, 3, 6], EVERY = 30;
-const plus = (d, n) => { const t = new Date(d + "T12:00"); t.setDate(t.getDate() + n); return t.toLocaleDateString("en-CA"); };
+   A learned lesson's flashcards come back three times in the week after it, then as often as the person chose (`every` days in
+   "reminders", 0 for never). A whole round on or after that day counts as the repeat. The same rule is in api/_reminder.mjs. */
+const REPEATS = [1, 3, 6], EVERY = [[14, "Every 2 weeks"], [30, "Every month"], [90, "Every 3 months"], [0, "Never"]];
+const every = () => data.reminders?.every ?? 30, plus = (d, n) => { const t = new Date(d + "T12:00"); t.setDate(t.getDate() + n); return t.toLocaleDateString("en-CA"); };
 function repeatOf(l) {
   const on = st(l.id).on; let n = 0, due = plus(on, REPEATS[0]);
   let R = rounds(l); const D = R.length ? [] : deckOf(l);
   if (D.length && D.every(c => c.s.seen)) R = [{ at: +new Date(D.map(c => c.s.seen).sort().at(-1) + "T12:00") }]; // reviewed before rounds were kept
-  for (const x of R) { const d = new Date(x.at).toLocaleDateString("en-CA"); if (d < due) continue; n++; const a = plus(on, REPEATS[n] ?? 0), b = plus(d, n < 3 ? REPEATS[n] - REPEATS[n - 1] : EVERY); due = n < 3 && a > b ? a : b; }
+  for (const x of R) { const d = new Date(x.at).toLocaleDateString("en-CA"); if (!due || d < due) continue; n++; const a = plus(on, REPEATS[n] ?? 0), b = plus(d, n < 3 ? REPEATS[n] - REPEATS[n - 1] : every()); due = n < 3 ? a > b ? a : b : every() ? b : null; }
   return { n, due };
 }
-const repeats = () => learned().map(l => ({ l, ...repeatOf(l) })).filter(x => x.due <= day()).sort((a, b) => a.due < b.due ? -1 : 1);
+const repeats = () => learned().map(l => ({ l, ...repeatOf(l) })).filter(x => x.due && x.due <= day()).sort((a, b) => a.due < b.due ? -1 : 1);
 const nth = n => n < 3 ? `Repeat ${n + 1} of 3` : "Time for another round";
+const everyPick = `<select id="every" class="every" aria-label="How often flashcards come back after three repeats"></select>`;
+function wireEvery() { const e = $(".every"); if (!e) return; e.innerHTML = EVERY.map(([d, t]) => `<option value="${d}" ${d === every() ? "selected" : ""}>${t}</option>`).join(""); e.onchange = () => { put("reminders", { ...data.reminders, every: +e.value }); if (e.closest(".often")) { deckDone(); $(".every").focus(); } }; }
 const dayName = d => { const n = daysTo(d); return n === 1 ? "Tomorrow" : new Date(d + "T12:00").toLocaleDateString(undefined, n < 7 ? { weekday: "long" } : { day: "numeric", month: "long" }); };
 function notesPage() {
   const soon = learned().map(l => ({ l, ...repeatOf(l) })).filter(x => x.due > day()).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0).slice(0, 4);
@@ -1222,12 +1224,15 @@ function deckDone() {
   const weak = [...new Set(d.list.filter((c, i) => !c.retry && d.first[i] < 2).map(c => c.l))];
   if (d.list[0]) openTopic = d.list[0].l.id;
   if (l && done && !d.kept && d.list.filter(c => !c.retry).length === deckOf(l).length) { d.kept = true; keepRound(l, d.first); saveDeck(); }
+  if (l && d.kept && !d.offered && repeatOf(l).n === 3 && data.reminders?.every == null) { d.offered = true; put("reminders", { ...data.reminders, every: every() }); saveDeck(); } // asked once
   if (mustLogin()) setTimeout(askToLogin, 2500); // time to see the score first
   const reread = weak.filter(x => x !== l).slice(0, 4), more1 = l && done ? `<button id="again">Try again</button>` : more ? `<button id="again">Review ${Math.min(10, left)} more</button>` : d.practice ? `<button id="again">Practise again</button>` : "";
   main.innerHTML = `<div class="narrow over"><h1>${done ? "Session done" : "Nothing due"}</h1>
     ${done ? scoreHtml(n(2), n(1), n(0)) + (l && d.kept && trend(rounds(l)) ? `<p>${trend(rounds(l))}</p>` : "") : ""}
-    <p class="soft">${done ? l ? `${esc(l.short || l.title)} ${boldness(l) === 1 ? "is bold in your network" : "gets bolder in your network with every card you get right"}.${d.kept ? ` Its flashcards come back ${when(repeatOf(l).due)}.` : ""}` : d.practice ? "This was extra practice, so your network and review dates stay the same." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
+    <p class="soft">${done ? l ? `${esc(l.short || l.title)} ${boldness(l) === 1 ? "is bold in your network" : "gets bolder in your network with every card you get right"}.${d.kept && repeatOf(l).due ? ` Its flashcards come back ${when(repeatOf(l).due)}.` : ""}` : d.practice ? "This was extra practice, so your network and review dates stay the same." : "" : "You're up to date with your reviews."}${reread.length ? ` Worth rereading: ${reread.map(l => `<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`).join(", ")}.` : ""}</p>
+    ${d.offered ? `<p class="often"><label for="every">That was your third repeat. Next rounds for every lesson:</label>${everyPick}</p>` : ""}
     <div class="row onward">${more1}<a class="textlink" href="#test-past">See answers</a>${l ? `<a class="textlink" href="#lesson-${esc(l.id)}">Read the lesson</a>` : ""}<a class="textlink" href="#test-flashcards">All flashcards</a></div></div>`;
+  wireEvery();
   if ($("#again")) $("#again").onclick = () => l && done ? startDeck(d.topic, true) : more ? startDeck() : startDeck(d.topic, true);
 }
 addEventListener("keydown", e => {
@@ -1468,6 +1473,7 @@ const IC = {
   bell: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
   out: icon(`<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>`),
+  again: icon(`<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 3.500v4h-4"/>`),
   moon: icon(`<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/>`),
   bin: icon(`<path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/>`),
   time: icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>`),
@@ -1498,7 +1504,8 @@ function settingsPage(renaming) {
     ${renaming === true ? setting("name", "Name", `<form id="nameForm" class="row"><input id="myname" aria-label="Your name" maxlength="40" autocomplete="given-name" required value="${esc(myName())}"><button>Save</button></form>`)
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
     ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(example)</span>`}</p>`)}
-    ${(backend || inClaude) && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.${inClaude ? ` <span class="soft">(only the website sends them)</span>` : ""}</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
+    ${(backend || inClaude) && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most three a week, and only when something is waiting.${inClaude ? ` <span class="soft">(only the website sends them)</span>` : ""}</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
+    ${setting("again", "After the first three repeats", `<p>How often a lesson's flashcards come back.</p>`, everyPick)}
     ${backend?.keep || inClaude ? setting("time", "Keep me logged in", `<p>Only on this device. When it's off, you're logged out when you close Dendrite, or after an hour without activity.${inClaude ? ` <span class="soft">(only the website does this)</span>` : ""}</p>`, `<label class="flip"><input type="checkbox" role="switch" id="staySwitch" aria-label="Keep me logged in on this device" ${stay.on() ? "checked" : ""}></label>`) : ""}
     ${setting("moon", "Dark mode", "", `<label class="flip"><input type="checkbox" role="switch" id="darkSwitch" aria-label="Dark mode" ${window.dendriteTheme.dark() ? "checked" : ""}></label>`)}
     ${setting("ai", "AI", `<p>${!k && own && !window.DENDRITE?.ai?.siteUrl ? GAINS + (on ? "" : " Turn on Use AI to add a key.") : !on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.${inClaude ? ` <span class="soft">(an example: this demo runs on your Claude plan)</span>` : ""}` : sample ? "AI is included on this site. You can use your own key if you prefer." : "AI isn't available on this site."}</p>
@@ -1509,6 +1516,7 @@ function settingsPage(renaming) {
   if ($("#nameForm")) $("#nameForm").onsubmit = e => { e.preventDefault(); const n = $("#myname").value; if (!n.trim()) return; saveName(n); settingsPage(); $("#rename").focus(); };
   $("#logout").onclick = logOut; if ($("#deleteMe")) $("#deleteMe").onclick = deleteAccount;
   if ($("#dropKey")) $("#dropKey").onclick = () => { inClaude ? ls.set(DEMOKEY, "none") : localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
+  wireEvery();
   $("#darkSwitch").onchange = e => window.dendriteTheme.set(e.target.checked);
   if ($("#staySwitch")) $("#staySwitch").onchange = e => { stay.set(e.target.checked); ls.set(ASKED, e.target.checked ? null : stay.who()); };
   if ($("#mailSwitch")) $("#mailSwitch").onchange = e => put("reminders", { ...data.reminders, on: e.target.checked });

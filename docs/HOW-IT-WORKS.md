@@ -50,11 +50,11 @@ Selecting text in a post offers Highlight and Comment. They are private and save
 
 What people write is kept, and they can edit it when they open the post again. "Mark as unlearned", at the end of the post or in its "⋯" menu in the dictionary, takes the post off the network, out of the dictionary and out of the tests and reminder emails. The post starts over: its quiz, flashcards, review dates and progress ring are reset. Their sentences, highlights, past answers and stats are kept.
 
-The flashcards of a learned post come back three times in the week after it: 1, 3 and 6 days later. After that they come back once a month. A repeat counts once the whole deck is done. If it's done late, the next ones move along.
+The flashcards of a learned post come back three times in the week after it: 1, 3 and 6 days later. After that they come back as often as the person chose in Settings: every 2 weeks, every month (unless they change it), every 3 months or never. The site offers that choice once, after a third repeat. A repeat counts once the whole deck is done. If it's done late, the next ones move along.
 
-What's waiting shows as a number beside Test, a dot on the profile circle and a list under Notifications. The days are `REPEATS` and `EVERY` in `js/app.js`.
+What's waiting shows as a number beside Test, a dot on the profile circle and a list under Notifications. The days are `REPEATS` and `EVERY` in `js/app.js`, and the reminder emails follow the same rule in `api/_reminder.mjs`.
 
-Each card also keeps a gap and a date of its own (`GAPS`). Only the reminder emails still use those.
+Each card also keeps a gap and a date of its own (`GAPS`). Those only sort the cards and decide whether one is picked or typed.
 
 "Try again" does a whole deck over with the same questions. It never changes a review date and never makes a branch lighter, but a card they get right there counts for its boldness. The score of each whole round, right at the first try, is kept in `hist-<lesson>` as `rounds`.
 
@@ -85,8 +85,8 @@ Progress is one flat list of small documents, each with a name:
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |
 | `log-<month>-<browser>` | Time spent and answers per day, time per post by kind, and each flashcard answer in order. Each browser has its own, so two devices never overwrite each other |
-| `reminders` | Whether they want reminder emails, and their time zone |
-| `reminded` | The day of their last reminder email |
+| `reminders` | Whether they want reminder emails, their time zone, and how often flashcards come back after three repeats (`every`, in days) |
+| `reminded` | The days of their last three reminder emails |
 | `lesson-<id>` | A post written by AI for this person |
 
 It's always kept in the browser first, in `localStorage` under `dendrite`, or `dendrite:<user id>` once signed in. With a backend, each change is also sent there. Changes that couldn't be sent are remembered and sent the next time the site connects.

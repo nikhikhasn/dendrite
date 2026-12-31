@@ -32,21 +32,24 @@ function lessons() {
 }
 const dateIn = zone => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(); } catch { return new Date().toISOString().slice(0, 10); } };
 
-async function remind(id, zone, all, site, post) {
-  const docs = Object.fromEntries((await rows(`select=key,value&user_id=eq.${id}&or=(key.like.state-*,key.like.try-*,key.like.lesson-*,key.eq.profile)&order=key`)).map(r => [r.key, r.value]));
+async function remind(id, settings, since, all, site, post) {
+  const docs = Object.fromEntries((await rows(`select=key,value&user_id=eq.${id}&or=(key.like.state-*,key.like.post-*,key.like.lesson-*,key.eq.profile,key.eq.reminded)&order=key`)).map(r => [r.key, r.value]));
+  /* only the scores of whole rounds, never the answers people wrote */
+  for (const r of await rows(`select=key,rounds:value->rounds&user_id=eq.${id}&key=like.hist-*&order=key`)) docs[r.key] = { rounds: r.rounds || [] };
+  docs.reminders = settings;
   const own = Object.keys(docs).filter(k => k.startsWith("lesson-")).map(k => docs[k]).sort((a, b) => (a.made || 0) - (b.made || 0));
-  const today = dateIn(zone), off = `${site}api/reminders?off=${id}&key=${sign(id)}`;
-  const mail = reminder({ name: docs.profile?.name, docs, lessons: [...all, ...own], today, site, off });
+  const today = dateIn(settings?.zone), sent = docs.reminded?.days || [docs.reminded?.on].filter(Boolean), off = `${site}api/reminders?off=${id}&key=${sign(id)}`;
+  const mail = reminder({ name: docs.profile?.name, docs, lessons: [...all, ...own], today, site, sent, since, off });
   if (!mail) return false;
   const { email } = await supabase("/auth/v1/admin/users/" + id);
   if (!email) return false;
-  if (!await claim(id, today)) return false;
+  if (!await claim(id, today, sent)) return false;
   await post.sendMail({ from: E.MAIL_FROM || `Dendrite <${E.MAIL_USER}>`, to: email, subject: mail.subject, html: page(mail.html, mail.preview), text: mail.text, list: { unsubscribe: { url: off } }, headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
   return true;
 }
 /* The schedule can fire twice. The first run of the day writes down the date, and only that one sends. */
-async function claim(id, today) {
-  const value = { on: today }, back = { prefer: "return=representation" };
+async function claim(id, today, sent) {
+  const value = { on: today, days: [...sent, today].slice(-3) }, back = { prefer: "return=representation" };
   const moved = await supabase(`/rest/v1/docs?user_id=eq.${id}&key=eq.reminded&value->>on=neq.${today}`, { method: "PATCH", headers: back, body: JSON.stringify({ value, updated_at: new Date().toISOString() }) });
   if (moved.length) return true;
   const made = await supabase("/rest/v1/docs?on_conflict=user_id,key", { method: "POST", headers: { prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify({ user_id: id, key: "reminded", value }) });
@@ -76,12 +79,12 @@ export async function GET(request) {
   const post = nodemailer.createTransport({ pool: true, maxConnections: 3, host: E.MAIL_HOST || "smtp.gmail.com", port: 465, secure: true, auth: { user: E.MAIL_LOGIN || E.MAIL_USER, pass: E.MAIL_PASSWORD.replace(/ /g, "") }, connectionTimeout: 15000 });
   /* Gmail allows about 500 emails a day, and Vercel stops this function after five minutes. When there are too many people for one day,
      the random order means it isn't always the same ones who miss out. */
-  const people = (await rows("select=user_id,value&key=eq.reminders&order=user_id")).filter(p => p.value?.on !== false).map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  const people = (await rows("select=user_id,value,updated_at&key=eq.reminders&order=user_id")).filter(p => p.value?.on !== false).map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
   const limit = Number(E.MAIL_LIMIT) || 400, end = Date.now() + 270000; let full = false, going = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (people.length && !full && count.sent + going < limit && Date.now() < end) {
-      const { user_id, value } = people.pop(); going++;
-      try { count[await remind(user_id, value?.zone, all, site, post) ? "sent" : "quiet"]++; }
+      const { user_id, value, updated_at } = people.pop(); going++;
+      try { count[await remind(user_id, value, Date.parse(updated_at) || 0, all, site, post) ? "sent" : "quiet"]++; }
       catch (e) { console.error("One reminder failed:", e.message); count.failed++; full ||= e.code === "EAUTH" || /sending limit|5\.4\.5/i.test(e.message); } // the others still go out, unless the mailbox itself refuses
       going--;
     }
