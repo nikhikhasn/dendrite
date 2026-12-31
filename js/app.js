@@ -924,7 +924,7 @@ Return only JSON: {"q":string (max 60 words),"points":[{"k":string,"m":[string] 
 /* ---------- time and answers, for the stats ----------
    One document a month for each browser, so two devices never overwrite each other:
    { from, days: { "30": { s: seconds, n: answers, p: points, 1 for right and 0.5 for partly right } }, by: { <lesson>: seconds },
-     kind: { <lesson>: { r: seconds reading, c: on flashcards, x: on scenarios } }, a: [[when, points]] each flashcard answer in order }
+     kind: { <lesson>: { r: seconds reading, c: on flashcards, x: on scenarios } }, a: [{ t: when, p: points }] each flashcard answer in order }
    kind and a came on 2026-12-31, so older time and answers have only the totals. */
 const DEV = ls.get("dendrite-browser") || uid(); ls.set("dendrite-browser", DEV);
 function log(change) {
@@ -936,7 +936,7 @@ function logAnswer(p, before, card) {
   if (p !== before) log((t, x) => {
     if (before == null) t.n++; t.p = Math.max(0, t.p + p - (before || 0));
     if (!card) return;
-    x.a ??= []; if (before == null) x.a.push([card.at = Date.now(), p]); else { const e = x.a.find(e => e[0] === card.at); if (e) e[1] = p; }
+    x.a ??= []; if (before == null) x.a.push({ t: card.at = Date.now(), p }); else { const e = x.a.find(e => e.t === card.at); if (e) e.p = p; }
   });
   return p;
 }
@@ -1109,7 +1109,7 @@ function stats() {
     }
     /* answers from before they were kept one by one: what is left of each day's total */
     for (const d in x.days) { const o = old[`${m}-${d}`] ??= { n: 0, p: 0 }; o.n += x.days[d].n; o.p += x.days[d].p; }
-    for (const [at, p] of x.a || []) { seq.push({ at, p }); const o = old[dayOf(at)]; if (o) { o.n--; o.p -= p; } }
+    for (const e of x.a || []) { const [at, p] = Array.isArray(e) ? e : [e.t, e.p]; seq.push({ at, p }); const o = old[dayOf(at)]; if (o) { o.n--; o.p -= p; } }
   }
   const weak = [];
   for (const l of learned()) {
