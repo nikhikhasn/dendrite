@@ -1107,9 +1107,11 @@ function repeatOf(l) {
 }
 const repeats = () => learned().map(l => ({ l, ...repeatOf(l) })).filter(x => x.due <= day()).sort((a, b) => a.due < b.due ? -1 : 1);
 const nth = n => n < 3 ? `Repeat ${n + 1} of 3` : "Time for another round";
+const dayName = d => { const n = daysTo(d); return n === 1 ? "Tomorrow" : new Date(d + "T12:00").toLocaleDateString(undefined, n < 7 ? { weekday: "long" } : { day: "numeric", month: "long" }); };
 function notesPage() {
-  const R = repeats(), nx = nextUp(), row = (h, t, sub) => `<li><a href="#${h}"><span><strong>${esc(t)}</strong><span class="soft">${sub}</span></span><i aria-hidden="true">›</i></a></li>`;
-  accountFrame("notes", R.length || nx ? `<ul class="notes">${R.map(({ l, n }) => row(`test-cards-${esc(l.id)}`, l.short || l.title, `${plural(deckOf(l).length, "flashcard")} · ${nth(n)}`)).join("")}${nx ? row(`lesson-${esc(nx.id)}`, nx.short || nx.title, `Next lesson · ${mins(nx)} minute read`) : ""}</ul>` : `<p class="soft" style="padding:26px 0">Nothing is waiting.</p>`);
+  const soon = learned().map(l => ({ l, ...repeatOf(l) })).filter(x => x.due > day()).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0).slice(0, 4);
+  const R = repeats(), nx = nextUp(), row = (h, t, sub, ic) => `<li><a href="#${h}">${IC[ic]}<span><strong>${esc(t)}</strong><span class="soft">${sub}</span></span><i aria-hidden="true">›</i></a></li>`;
+  accountFrame("notes", (R.length || nx ? `<ul class="notes">${R.map(({ l, n }) => row(`test-cards-${esc(l.id)}`, l.short || l.title, `${plural(deckOf(l).length, "flashcard")} · ${nth(n)}`, "cards")).join("")}${nx ? row(`lesson-${esc(nx.id)}`, nx.short || nx.title, `Next lesson · ${mins(nx)} minute read`, "book") : ""}</ul>` : `<div class="empty">${smallNeuron()}<h2>Nothing is waiting</h2></div>`) + (soon.length ? `<section class="soon"><h2>Coming up</h2><ul>${soon.map(({ l, due }) => `<li><span>${esc(l.short || l.title)}</span><span class="soft">${dayName(due)}</span></li>`).join("")}</ul></section>` : ""));
 }
 /* topic: only this post. repeat: the round over again, with the same questions. That never changes the review dates */
 function startDeck(topic, repeat) {
@@ -1461,6 +1463,7 @@ const IC = {
   stats: icon(`<path d="M5 20v-7M12 20V4M19 20v-11"/>`),
   name: icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.800-6.500 8-6.500s7.400 2.100 8 6.500"/>`),
   mail: icon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`),
+  cards: icon(`<rect x="3.500" y="8" width="13" height="12" rx="2"/><path d="M8 4.500h10.500a2 2 0 0 1 2 2V16"/>`),
   notes: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   bell: icon(`<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21.500h4"/>`),
   ai: icon(`<path d="M11 4c.8 4.500 2.500 6.200 7 7-4.500.8-6.200 2.500-7 7-.8-4.500-2.500-6.200-7-7 4.500-.8 6.200-2.500 7-7zM19 16v5M16.500 18.500h5"/>`),
