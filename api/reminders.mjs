@@ -56,7 +56,7 @@ async function claim(id, today, sent) {
   return made.length > 0;
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const page = (body, preview = "") => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dendrite</title></head><body style="margin:0;background:#ffffff">${preview ? `<div style="display:none;max-height:0;overflow:hidden">${esc(preview)}</div>` : ""}${body}</body></html>`;
+const page = (body, preview = "") => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dendrite</title></head><body bgcolor="#ffffff" style="margin:0;background-color:#ffffff">${preview ? `<div style="display:none;max-height:0;overflow:hidden">${esc(preview)}</div>` : ""}${body}</body></html>`;
 const answer = (inner, status = 200) => new Response(page(`<div style="max-width:440px;margin:12vh auto;padding:0 20px;font:17px/1.55 system-ui,sans-serif;color:#17120a">${inner}</div>`), { status, headers: { "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer" } });
 
 /* the person a "turn off" link belongs to, or null */
