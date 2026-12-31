@@ -1485,9 +1485,7 @@ $("#who").onkeydown = e => { if (e.key === " ") { e.preventDefault(); e.currentT
 addEventListener("pointerdown", shutMenu); addEventListener("hashchange", () => shutMenu()); addEventListener("keydown", e => { if (e.key === "Escape") shutMenu(e); });
 document.addEventListener("focusin", e => { if ($("#mine") && !e.target.closest("#mine,#who")) shutMenu(); });
 function accountFrame(on, inner) {
-  const n = myName() || person()?.name || "", T = MINE;
-  main.innerHTML = `<section class="hero flat mine"><div>${n ? `<span class="face" aria-hidden="true">${esc(initial(n))}</span>` : ""}<h1>${esc(n || "Your account")}</h1></div></section>
-    <section class="wrap account"><nav class="tabs" aria-label="Account">${T.map(([id, h, t]) => `<a href="#${h}" ${id === on ? 'aria-current="page"' : ""}>${IC[id]}${t}</a>`).join("")}</nav>${inner}</section>`;
+  main.innerHTML = `<section class="hero flat mine"><div><h1>${MINE.find(m => m[0] === on)[2]}</h1><p aria-hidden="true">&nbsp;</p></div></section><section class="wrap account">${inner}</section>`;
 }
 const setting = (ic, title, body, act = "") => `<div class="set">${IC[ic]}<div><h2>${title}</h2>${body}</div>${act}</div>`;
 const GAINS = "With your own AI key, Dendrite can write a lesson on any topic you choose, mark your answers by meaning, create new scenarios and search all of arXiv. Everything else works without one.";
@@ -1613,7 +1611,7 @@ function route(soft, back) {
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   const shut = lesson(h.match(/^test-(?:cards|repeat)-(.+)/)?.[1]), locked = shut && !st(shut.id); // flashcards open only once their post is learned
   /* the pages in the menu need no Back, only the pages inside them do */
-  $("#backbar").hidden = /^(home|learn|dictionary|research|test|account|account-stats)$/.test(h) || tab === "home" || (tab === "test" && !locked && !learned().length);
+  $("#backbar").hidden = /^(home|learn|dictionary|research|test|account|account-stats|account-notes)$/.test(h) || tab === "home" || (tab === "test" && !locked && !learned().length);
   if (h.startsWith("lesson-")) lessonPage(h.slice(7));
   else if (h === "dictionary") dictPage();
   else if (h === "research") researchPage();
