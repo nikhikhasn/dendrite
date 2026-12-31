@@ -21,10 +21,11 @@ From then on, every push to `main` updates the site. `.vercelignore` keeps the d
 
 The free plan has no custom events, so each step is sent as a page with a made-up address. In Analytics, look at Visitors by page:
 
-- `/guest`: visited without being logged in
+- `/guest`: opened the site without being logged in. Log-ins end when Dendrite is closed, so this includes people with an account who log in a moment later
 - `/sign-in-popup`: saw the "Log in to keep going" pop-up
-- `/signed-in`: logged in, from the pop-up or the log-in page
-- `/member`: came back already logged in
+- `/signed-in`: logged in, new and returning people alike
+- `/new-account`: logged in for the first time ever
+- `/member`: opened or reloaded the site while still logged in
 
 Lessons, names and answers are never sent. Vercel recognises a visitor for one day only, so someone who comes back tomorrow counts again. The free plan shows the last month. To stop counting, set `count: false` in `js/config.js` and update `privacy.html`.
 

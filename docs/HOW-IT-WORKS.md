@@ -96,6 +96,7 @@ It's always kept in the browser first, in `localStorage` under `dendrite`, or `d
 
 - Progress made before logging in moves into the account. Where both have something, the account wins.
 - Logging out removes that person's progress and AI key from the browser.
+- A log-in is shared by the Dendrite tabs that are open, and ends when the last one closes or after an hour without activity (`js/backend.js`). "Keep me logged in on this device" turns both off. Whatever hadn't been saved yet waits in the browser for the same person. A phone can also drop a page it keeps in the background, which counts as closing it.
 - Cards are saved by their position, so **never reorder or remove cards in a published lesson**.
 
 ## Inside claude.ai

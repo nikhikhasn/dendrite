@@ -53,6 +53,7 @@ Write an object with these functions. All except `onUser` return a promise and t
 | `signIn()` | Starts sign-in. It may leave the page |
 | `signOut()` | Ends it |
 | `deleteAccount()` | Optional. Deletes the person's account and everything in it, and logs them out |
+| `ready`, `onIdle(cb)`, `idle()`, `forget()`, `keep(on)`, `saveLast(rows)`, `oneTap(on)` | Optional: when a log-in ends by itself, and Google's one-tap prompt. See `js/backend.js` |
 | `load()` | Gives everything the person has saved, as `{ key: value }` |
 | `save(key, value)` | Creates or replaces one document |
 | `remove(key)` | Deletes one document |

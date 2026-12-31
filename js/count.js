@@ -1,8 +1,8 @@
 /* Anonymous counts for the hosted site, through Vercel Web Analytics: no cookies, names, lessons or answers.
-   Only the four names below are ever sent, each at most once per page load. They show up as pages in Vercel's
+   Only the five names below are ever sent, each at most once per page load. They show up as pages in Vercel's
    Analytics, because its free plan counts page views but not custom events. See docs/HOSTING.md. */
 (() => {
-  const STEPS = { guest: "/guest", popup: "/sign-in-popup", signedIn: "/signed-in", member: "/member" };
+  const STEPS = { guest: "/guest", popup: "/sign-in-popup", signedIn: "/signed-in", newAccount: "/new-account", member: "/member" };
   const sent = new Set(), queue = [], MEMBER = "dendrite-member";
   const off = !window.DENDRITE?.count || !!window.claude?.use || location.protocol !== "https:";
   function start() {
@@ -21,12 +21,12 @@
   window.dendriteCount = {
     popup: () => step("popup"),
     /* called whenever the site learns who is signed in. A mark in this browser tells a new log-in from coming back. */
-    person(signedIn) {
+    person(signedIn, fresh) {
       if (off) return;
       try {
         if (!signedIn) { localStorage.removeItem(MEMBER); if (!sent.size) step("guest"); return; }
         const back = localStorage.getItem(MEMBER); localStorage.setItem(MEMBER, "1");
-        if (!back) step("signedIn"); else if (!sent.size) step("member");
+        if (!back) { step("signedIn"); if (fresh) step("newAccount"); } else if (!sent.size) step("member");
       } catch { /* this browser keeps nothing, so there is no telling them apart */ }
     }
   };
