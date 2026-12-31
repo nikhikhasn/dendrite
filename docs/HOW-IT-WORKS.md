@@ -25,8 +25,8 @@ Without a backend this is a preview. Nobody is really logged in, the email is an
 
 ## Stats
 
-- **Time** counts while the page is in view and the person did something in the last two minutes. It's also counted per post, and a subtopic's time goes to its main lesson.
-- **Answers right** covers flashcards and scenarios. A partly right flashcard counts as half, and a scenario counts by its score. The chart shows a dot per day at first, and per week once the answers go back more than two weeks.
+- **Time** counts while the page is in view and the person did something in the last two minutes. It's also counted per post, and a subtopic's time goes to its main lesson. Choosing the total opens it by topic, with reading, flashcards and scenarios apart. Time from before December 31, 2026 has no such split.
+- **Answers right** covers flashcards and scenarios. A partly right flashcard counts as half, and a scenario counts by its score. The chart covers flashcards only: one point for every 10 answers in a row, first tries only, so all points weigh the same. It starts at two full sets and shows the last 12. Answers from before December 31, 2026 have no exact order, so each counts as its day's average.
 - **Worth another look** lists the posts where fewer than 70% of flashcard answers were right, lowest first. It counts every graded attempt and needs at least three.
 
 Answers from before the stats existed are included as far as they were kept, which is the latest answer to each flashcard and every scenario. Time from before then isn't known.
@@ -72,7 +72,7 @@ Progress is one flat list of small documents, each with a name:
 | `was-<lesson>` | The review dates of a post marked as unlearned, used again if they learn it again |
 | `try-<time>` | A past scenario answer |
 | `paper-<arXiv id>` | A saved paper and its notes |
-| `log-<month>-<browser>` | Time spent and answers per day, and time per post. Each browser has its own, so two devices never overwrite each other |
+| `log-<month>-<browser>` | Time spent and answers per day, time per post by kind, and each flashcard answer in order. Each browser has its own, so two devices never overwrite each other |
 | `reminders` | Whether they want reminder emails, and their time zone |
 | `reminded` | The day of their last reminder email |
 | `lesson-<id>` | A post written by AI for this person |

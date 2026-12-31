@@ -751,7 +751,7 @@ function record(c, r, n) {
   n.was ??= items[c.i] || { n: 0, ok: 0 };
   items[c.i] = { r, ans: String(n.skipped ? "" : n.mode === "pick" ? n.picked || "" : n.text).slice(0, 600), at: Date.now(), ...(n.verdict.by === "none" ? { by: "none" } : {}), n: n.was.n + 1, ok: n.was.ok + (r === 2 ? 1 : 0) };
   put(k, { at: Date.now(), items });
-  n.logged = logAnswer(r / 2, n.logged);
+  n.logged = logAnswer(r / 2, n.logged, n);
 }
 function deal() {
   const c = deck.list[deck.i];
@@ -923,20 +923,29 @@ Return only JSON: {"q":string (max 60 words),"points":[{"k":string,"m":[string] 
 
 /* ---------- time and answers, for the stats ----------
    One document a month for each browser, so two devices never overwrite each other:
-   { from, days: { "30": { s: seconds, n: answers, p: points, 1 for right and 0.5 for partly right } }, by: { <lesson>: seconds } } */
+   { from, days: { "30": { s: seconds, n: answers, p: points, 1 for right and 0.5 for partly right } }, by: { <lesson>: seconds },
+     kind: { <lesson>: { r: seconds reading, c: on flashcards, x: on scenarios } }, a: [[when, points]] each flashcard answer in order }
+   kind and a came on 2026-12-31, so older time and answers have only the totals. */
 const DEV = ls.get("dendrite-browser") || uid(); ls.set("dendrite-browser", DEV);
 function log(change) {
   const d = day(), k = `log-${d.slice(0, 7)}-${DEV}`, x = JSON.parse(JSON.stringify(data[k] || { from: Date.now(), days: {}, by: {} }));
-  change(x.days[d.slice(8)] ??= { s: 0, n: 0, p: 0 }, x.by); put(k, x);
+  change(x.days[d.slice(8)] ??= { s: 0, n: 0, p: 0 }, x); put(k, x);
 }
 /* a corrected mark replaces the first one instead of counting twice */
-function logAnswer(p, before) { if (p !== before) log(t => { if (before == null) t.n++; t.p = Math.max(0, t.p + p - (before || 0)); }); return p; }
+function logAnswer(p, before, card) {
+  if (p !== before) log((t, x) => {
+    if (before == null) t.n++; t.p = Math.max(0, t.p + p - (before || 0));
+    if (!card) return;
+    x.a ??= []; if (before == null) x.a.push([card.at = Date.now(), p]); else { const e = x.a.find(e => e[0] === card.at); if (e) e[1] = p; }
+  });
+  return p;
+}
 /* time counts while the page is in view and something was touched in the last two minutes */
 let unsaved = {}, touched = Date.now();
-const nowOn = () => { const h = here(); return h.startsWith("lesson-") ? h.slice(7) : /^test-(cards|practice|repeat)/.test(h) ? deck?.list[deck.i]?.l.id || "" : h === "test-scenarios" ? sc?.id || "" : ""; };
+const nowOn = () => { const h = here(), at = (kind, id) => id ? kind + id : ""; return h.startsWith("lesson-") ? at("r", h.slice(7)) : /^test-(cards|practice|repeat)/.test(h) ? at("c", deck?.at === h && deck.list[deck.i]?.l.id) : h === "test-scenarios" ? at("x", sc?.id) : ""; };
 function saveTime() {
   const U = unsaved, all = Object.values(U).reduce((a, x) => a + x, 0); if (!all) return;
-  unsaved = {}; log((t, by) => { t.s += all; for (const id in U) if (id) by[id] = (by[id] || 0) + U[id]; });
+  unsaved = {}; log((t, x) => { t.s += all; for (const k in U) if (k) { const id = k.slice(1), of = (x.kind ??= {})[id] ??= {}; x.by[id] = (x.by[id] || 0) + U[k]; of[k[0]] = (of[k[0]] || 0) + U[k]; } });
 }
 for (const e of ["pointerdown", "pointermove", "keydown", "wheel", "touchmove", "scroll"]) addEventListener(e, () => { touched = Date.now(); }, { passive: true, capture: true });
 setInterval(() => {
@@ -1087,27 +1096,37 @@ function settingsPage(renaming) {
   wireKey(t => { settingsPage(); toast(t); });
 }
 
+const SET = 10;
 /* everything the stats page shows, from the log and, for the time before there was one, from the saved answers */
 function stats() {
   saveTime();
   const logs = Object.keys(data).filter(k => k.startsWith("log-")).map(k => [k.slice(4, 11), data[k]]), from = Math.min(Date.now(), ...logs.map(([, x]) => x.from));
-  const days = {}, by = {}, add = (d, n, p, s = 0) => { const t = days[d] ??= { n: 0, p: 0, s: 0 }; t.n += n; t.p += p; t.s += s; };
+  const days = {}, by = {}, seq = [], old = {}, add = (d, n, p, s = 0) => { const t = days[d] ??= { n: 0, p: 0, s: 0 }; t.n += n; t.p += p; t.s += s; };
   const dayOf = at => { const d = new Date(at); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
-  for (const [m, x] of logs) { for (const d in x.days) add(`${m}-${d}`, x.days[d].n, x.days[d].p, x.days[d].s); for (const id in x.by) { const l = lesson(id), t = lesson(l?.under) || l; if (t) by[t.id] = (by[t.id] || 0) + x.by[id]; } }
+  for (const [m, x] of logs) { for (const d in x.days) add(`${m}-${d}`, x.days[d].n, x.days[d].p, x.days[d].s); for (const id in x.by) {
+      const l = lesson(id), t = lesson(l?.under) || l; if (!t) continue;
+      const b = by[t.id] ??= { all: 0, r: 0, c: 0, x: 0 }; b.all += x.by[id]; for (const k of ["r", "c", "x"]) b[k] += x.kind?.[id]?.[k] || 0;
+    }
+    /* answers from before they were kept one by one: what is left of each day's total */
+    for (const d in x.days) { const o = old[`${m}-${d}`] ??= { n: 0, p: 0 }; o.n += x.days[d].n; o.p += x.days[d].p; }
+    for (const [at, p] of x.a || []) { seq.push({ at, p }); const o = old[dayOf(at)]; if (o) { o.n--; o.p -= p; } }
+  }
   const weak = [];
   for (const l of learned()) {
     const H = Object.values(data["hist-" + l.id]?.items || {}); let n = 0, ok = 0;
-    for (const h of H) { if (h.at < from) add(dayOf(h.at), 1, h.r / 2); n += h.n || 1; ok += h.ok ?? (h.r === 2 ? 1 : 0); }
+    for (const h of H) { if (h.at < from) { add(dayOf(h.at), 1, h.r / 2); seq.push({ at: h.at, p: h.r / 2 }); } n += h.n || 1; ok += h.ok ?? (h.r === 2 ? 1 : 0); }
     if (n >= 3 && ok / n < .7) weak.push({ l, n, ok });
   }
-  for (const t of tries()) if (t.at < from) add(dayOf(t.at), 1, (t.score || 0) / 100);
+  for (const t of tries()) { const p = (t.score || 0) / 100, o = old[dayOf(t.at)]; if (t.at < from) add(dayOf(t.at), 1, p); else if (o) { o.n--; o.p -= p; } }
   const back = n => { const d = day(-n); return Object.keys(days).filter(x => x > d); }, sum = (D, f) => D.reduce((a, d) => a + days[d][f], 0), all = Object.keys(days).sort(), answered = all.filter(d => days[d].n);
-  /* a dot for each day at first, and for each week once there are more than two weeks of answers */
-  const ago = d => -daysTo(d), weekly = answered.length && ago(answered[0]) > 14, B = {};
-  for (const d of answered) { const k = weekly ? Math.floor(ago(d) / 7) : ago(d); if (weekly && k > 11) continue; const b = B[k] ??= { k, n: 0, p: 0 }; b.n += days[d].n; b.p += days[d].p; }
-  const points = Object.values(B).sort((a, b) => b.k - a.k).map(b => ({ n: b.n, v: Math.round(100 * b.p / b.n), t: weekly ? b.k ? plural(b.k, "week") + " ago" : "This week" : b.k ? b.k === 1 ? "Yesterday" : new Date(day(-b.k) + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "Today", x: -b.k }));
-  return { time: sum(all, "s"), week: sum(back(7), "s"), n: sum(all, "n"), pct: Math.round(100 * sum(all, "p") / (sum(all, "n") || 1)), points, weekly,
-    top: Object.entries(by).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, s]) => [lesson(id), s]), weak: weak.sort((a, b) => a.ok / a.n - b.ok / b.n || b.n - a.n) };
+  /* one point for every 10 flashcard answers in a row, so each point has the same weight. A set that isn't full waits.
+     Older answers whose order wasn't kept each count as their day's average. */
+  for (const d in old) for (let i = 0, o = old[d]; i < o.n; i++) seq.push({ at: +new Date(d + "T00:00"), p: Math.min(1, Math.max(0, o.p / o.n)) });
+  seq.sort((a, b) => a.at - b.at);
+  const points = []; for (let i = SET; i <= seq.length; i += SET) points.push({ v: Math.round(100 * seq.slice(i - SET, i).reduce((a, x) => a + x.p, 0) / SET), t: `Answers ${i - SET + 1}–${i}`, x: i });
+  return { time: sum(all, "s"), week: sum(back(7), "s"), n: sum(all, "n"), pct: Math.round(100 * sum(all, "p") / (sum(all, "n") || 1)), points: points.slice(-12), more: SET * Math.max(1, 2 - points.length) - seq.length % SET,
+    topics: Object.entries(by).sort((a, b) => b[1].all - a[1].all).map(([id, b]) => [lesson(id), b]),
+    top: Object.entries(by).filter(x => x[1].all >= 60).sort((a, b) => b[1].all - a[1].all).slice(0, 5).map(([id, b]) => [lesson(id), b.all]), weak: weak.sort((a, b) => a.ok / a.n - b.ok / b.n || b.n - a.n) };
 }
 const span = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
 function lineChart(P) {
@@ -1117,14 +1136,27 @@ function lineChart(P) {
     <text x="${x(P[0]).toFixed(1)}" y="${H - 8}" text-anchor="start" dx="-14">${esc(P[0].t)}</text><text x="${x1}" y="${H - 8}" text-anchor="end">${esc(P.at(-1).t)}</text>
     ${P.map((p, i) => `<rect data-pt="${i}" x="${(x(p) - 14).toFixed(1)}" y="0" width="28" height="${H - 24}"/>`).join("")}</svg>`;
 }
+/* the total time, by topic: reading, flashcards and scenarios apart, and whatever wasn't spent on a topic */
+function timeSheet(S) {
+  const t = s => s < 60 ? "under 1 min" : span(s), d = document.createElement("dialog"), other = S.time - S.topics.reduce((a, [, b]) => a + b.all, 0);
+  const row = (name, s, parts) => `<li><span>${name}</span><strong>${t(s)}</strong><span class="soft">${parts}</span></li>`;
+  d.className = "ask-first sheet"; d.setAttribute("aria-labelledby", "timeT");
+  d.innerHTML = `<button type="button" class="quiet shut" aria-label="Close">×</button><h2 id="timeT">${span(S.time)} spent here</h2><ul tabindex="0" aria-label="Time by topic">${S.topics.map(([l, b]) => row(`<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`, b.all,
+    [["Reading", b.r], ["Flashcards", b.c], ["Scenarios", b.x], ["Not split", b.all - b.r - b.c - b.x]].filter(x => x[1] > 0).map(([n, s]) => `<span class="nowrap">${n} ${t(s)}</span>`).join(" · "))).join("")}${other > 0 ? row("Other pages", other, "Home, Learn, Dictionary, Research and the rest") : ""}</ul>
+    ${S.topics.some(([, b]) => b.all > b.r + b.c + b.x) ? `<p class="small">Earlier time wasn't recorded as reading or flashcards, so it can't be split.</p>` : ""}`;
+  const shut = () => d.close(); d.querySelector(".shut").onclick = shut; d.onclick = e => { if (e.target === d || e.target.closest("a")) shut(); };
+  addEventListener("hashchange", shut, { once: true }); d.onclose = () => { removeEventListener("hashchange", shut); d.remove(); };
+  document.body.append(d); d.showModal();
+}
 function statsPage() {
   const S = stats(), n = learned().length, P = S.points, last = P.at(-1), max = S.top[0]?.[1];
-  const fig = (ic, big, small) => `<li>${IC[ic]}<strong>${big}</strong><span>${small}</span></li>`, say = p => `${p.t}: ${p.v}% right, ${plural(p.n, "answer")}`;
-  accountFrame("stats", `<ul class="figs">${fig("time", span(S.time), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "post learned" : "posts learned")}</ul>
-    <div class="twin"><section><h2>Are you improving?</h2>${P.length > 1 ? `<p id="readout" class="soft">${esc(say(last))}</p>${lineChart(P)}` : `<p class="soft">Answer questions on two different days and your progress shows here.</p>`}</section>
+  const fig = (ic, big, small) => `<li>${IC[ic]}<strong>${big}</strong><span>${small}</span></li>`, say = p => `${p.t}: ${p.v}% right`;
+  accountFrame("stats", `<ul class="figs">${fig("time", S.time ? `<button type="button" id="timeBtn" aria-haspopup="dialog" aria-label="${span(S.time)}, see it by topic">${span(S.time)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>` : span(0), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "post learned" : "posts learned")}</ul>
+    <div class="twin"><section><h2>Are you improving?</h2>${P.length > 1 ? `<p id="readout" class="soft">${esc(say(last))}</p>${lineChart(P)}` : `<p class="soft">Each point is ${SET} flashcard answers. ${S.more} more and you can compare two.</p>`}</section>
     <section><h2>Where your time goes</h2>${S.top.length ? `<ol class="bars">${S.top.map(([l, s]) => `<li><a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a><span class="soft">${span(s)}</span><i style="width:${Math.max(2, 100 * s / max).toFixed(1)}%"></i></li>`).join("")}</ol>` : `<p class="soft">Your top topics show here once you've read or practised for a minute.</p>`}</section></div>
     ${S.weak.length ? `<section class="again"><h2>Worth another look</h2><p class="soft">Posts where fewer than 70% of your flashcard answers were right, lowest first.</p>
       <ul class="scroller" tabindex="0" aria-label="Worth another look">${S.weak.map(({ l, n, ok }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${ok} of ${n} right</span></a></li>`).join("")}</ul></section>` : ""}`);
+  if ($("#timeBtn")) $("#timeBtn").onclick = () => timeSheet(S);
   main.querySelectorAll("[data-pt]").forEach(r => { const on = () => { $("#readout").textContent = say(P[+r.dataset.pt]); main.querySelectorAll(".line circle").forEach((c, i) => c.classList.toggle("on", i === +r.dataset.pt)); }; r.onpointerenter = on; r.onclick = on; });
 }
 
