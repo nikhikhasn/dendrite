@@ -937,6 +937,7 @@ function accountFrame(on, inner) {
     <section class="wrap account"><nav class="tabs" aria-label="Account">${T.map(([id, h, t]) => `<a href="#${h}" ${id === on ? 'aria-current="page"' : ""}>${IC[id]}${t}</a>`).join("")}</nav>${inner}</section>`;
 }
 const setting = (ic, title, body, act = "") => `<div class="set">${IC[ic]}<div><h2>${title}</h2>${body}</div>${act}</div>`;
+const GAINS = "With your own AI key, Dendrite can write a post on any topic you choose, mark your answers by meaning, create new scenarios and search all of arXiv. Everything else works without one.";
 function settingsPage(renaming) {
   const p = person(), k = !inClaude && ownKey(), P = window.dendriteAI.PROVIDERS, own = window.DENDRITE?.ai?.ownKeys !== false, on = aiOn();
   accountFrame("settings", `<div class="sets">
@@ -944,7 +945,7 @@ function settingsPage(renaming) {
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
     ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(an example until accounts are connected)</span>`}</p>`)}
     ${backend && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
-    ${setting("ai", "AI", `<p>${!on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "Add a key to have AI mark answers by meaning, search arXiv and write new posts."}</p>
+    ${setting("ai", "AI", `<p>${!inClaude && !k && own && !window.DENDRITE?.ai?.siteUrl ? GAINS + (on ? "" : " Turn on Use AI to add a key.") : !on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : inClaude ? "On claude.ai, AI uses your own Claude plan, so no key is needed." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.` : sample ? "AI is included on this site. You can use your own key if you prefer." : "AI isn't available on this site."}</p>
       ${own || inClaude || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
       ${!on ? "" : inClaude ? `<details class="deeper"><summary>What people see on your own website</summary>${keyForm()}</details>` : k || !own ? "" : keyForm()}`, on && k ? `<button type="button" class="textlink" id="dropKey">Remove key</button>` : "")}
     <div class="set"><button type="button" class="textlink" id="logout">${IC.out}Log out</button></div>${backend?.deleteAccount ? `<div class="set"><button type="button" class="textlink" id="deleteMe">${IC.bin}Delete account</button></div>` : ""}</div>${backend ? `<p class="small"><a href="privacy.html">Privacy</a></p>` : ""}`);

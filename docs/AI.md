@@ -14,7 +14,7 @@ AI does four things: it marks typed answers by meaning, writes extra scenarios, 
 
 If an AI call fails, marking and paper search fall back to the version without it.
 
-People can turn AI off with the "Use AI" switch in Settings. The site then makes no AI calls and shows nothing about keys. Without a key it starts off, and turning it on shows the key form.
+People can turn AI off with the "Use AI" switch in Settings. The site then makes no AI calls and hides everything that needs one. Settings still says what a key adds, for people without one. Without a key it starts off, and turning it on shows the key form.
 
 There are two ways to add it, and you can use both. If someone has added their own key, it's used instead of the site's.
 
