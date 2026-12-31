@@ -86,7 +86,7 @@ function take(next, c) {
   data = next; col = c; keep(); status(); badge();
   if (first) dirty.forEach(push);
   if (first && backend) { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (zone && data.reminders?.zone !== zone) put("reminders", { on: data.reminders?.on !== false, zone }); }
-  if (gated === "wait" || (gated === "name" && myName()) || (changed && !busy())) route(true);
+  if (gated === "wait" || (gated === "name" && myName()) || (changed && !busy() && gated !== "stay")) route(true);
   else if (changed && here().startsWith("lesson-") && !card) { paint(here().slice(7)); const l = lesson(here().slice(7)); if (l && !quiz?.got.length && !flush.size) finish(l); }
 }
 /* the hosted site: the backend says who is signed in. Each person's progress has its own place in this browser. */
@@ -114,7 +114,7 @@ function demoLogin() {
 }
 async function logOut() {
   if (!backend) {
-    runFlush(); demo.set(DEMO, { out: 1 }); for (const k of ["dendrite-key-asked", DEMOKEY, AIOFF]) localStorage.removeItem(k);
+    runFlush(); demo.set(DEMO, { out: 1 }); for (const k of ["dendrite-key-asked", DEMOKEY, AIOFF, DEMOSTAY]) localStorage.removeItem(k);
     if (inClaude) { unlink?.(); unlink = col = null; shelf = GUEST; data = ls.get(GUEST) || {}; dirty = new Set(); deck = sc = null; badge(); }
     chooseAI(); leave(); return;
   }
@@ -183,7 +183,7 @@ function deleteAccount() {
     runFlush(); const old = shelf;
     try { await backend.deleteAccount(); }
     catch (x) { console.warn(x); busy = no.disabled = box.disabled = yes.disabled = false; yes.textContent = "Delete account"; err.hidden = false; err.textContent = "That didn't work. Try again."; return; }
-    flush.clear(); dirty.clear(); await signedIn(null); clearBrowser(old); localStorage.removeItem(BEEN); d.close(); toast("Your account is deleted");
+    flush.clear(); dirty.clear(); await signedIn(null); clearBrowser(old); for (const k of [BEEN, ASKED]) localStorage.removeItem(k); d.close(); toast("Your account is deleted");
   };
   document.body.append(d); d.showModal(); box.focus();
 }
@@ -1268,6 +1268,7 @@ const needsKeyStep = () => ls.get(AIOFF) !== 1 && (inClaude || !ownKey()) && !wi
 function gate(h) {
   if (!known) return waitPage();
   if (!person()) return h === "login" || h.startsWith("account") || (backend && h.startsWith("test-") && !learned().length) ? loginPage() : null; // looking around first is fine. A link to someone's own flashcards, from a reminder email, needs the log-in
+  if (stay.ask()) return stayPage();
   if (!myName() && !stuck) return me && !col ? waitPage() : namePage();
   if (needsKeyStep()) return keyPage();
   /* logging in ends on the home page, or on the flashcards or scenarios a link asked for. A reload later on stays where it was. */
@@ -1275,7 +1276,20 @@ function gate(h) {
   return null;
 }
 const ENTER = "dendrite-entering", WANTED = "dendrite-wanted", onward = () => route();
-const entering = () => { tab.set(ENTER, 1); backend?.keep?.(!!$("#keep")?.checked); };
+const entering = () => { tab.set(ENTER, 1); stay.set(false); };
+/* staying logged in on this device. "Not now" is remembered here for that person, so it isn't asked at every log-in. */
+const ASKED = "dendrite-keep-asked", DEMOSTAY = "dendrite-demo-keep", stay = {
+  on: () => backend ? !!backend.kept?.() : !!ls.get(DEMOSTAY),
+  set: v => { backend ? backend.keep?.(v) : ls.set(DEMOSTAY, v ? 1 : null); },
+  who: () => me?.id || "demo",
+  ask: () => (backend ? !!backend.keep : inClaude) && !stay.on() && ls.get(ASKED) !== stay.who()
+};
+function stayPage() {
+  doorway(`${smallNeuron()}<h1>Keep me logged in on this device?</h1><p>Otherwise you're logged out when you close Dendrite, or after an hour without activity.</p><div class="row"><button type="button" id="stayYes">Yes</button><button type="button" class="textlink" id="stayNo">Not now</button></div>`);
+  const say = v => { stay.set(v); ls.set(ASKED, v ? null : stay.who()); onward(); };
+  $("#stayYes").onclick = () => say(true); $("#stayNo").onclick = () => say(false);
+  return "stay";
+}
 /* ---------- looking around without an account ----------
    After a first post and its flashcards, a second learned post or a third one opened, it's time to log in.
    A round of flashcards that has started may be finished first. */
@@ -1304,7 +1318,7 @@ function waitPage() { main.innerHTML = `<section class="door"><p role="status" c
 /* the privacy page is only on the hosted site */
 const privacy = cls => backend ? `<p class="${cls}"><a href="privacy.html" target="_blank">Privacy</a></p>` : inClaude ? `<p class="${cls}"><a href="https://dendrite-zeta.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy</a></p>` : "";
 const loginHtml = () => `<div id="gbox"${backend?.googleButton ? "" : " hidden"}></div><button type="button" class="google" id="google"${backend?.googleButton ? " hidden" : ""}>${G}Continue with Google</button><p class="err" id="loginErr" role="alert" hidden></p>
-    <label class="keep"><input type="checkbox" id="keep">Keep me logged in on this device</label>${privacy("small soft")}`;
+    ${privacy("small soft")}`;
 function loginPage() {
   $("dialog.join")?.remove(); $("dialog.timeup")?.remove(); tab.set(WANTED, here().startsWith("test-") ? here() : null);
   doorway(`${smallNeuron()}<h1>Log in to Dendrite</h1><p>Short lessons on AI and machine learning, with flashcards and real-life questions that help you remember them.</p>
@@ -1384,6 +1398,7 @@ function settingsPage(renaming) {
         : setting("name", "Name", `<p>${esc(myName() || "Not set")}</p>`, `<button type="button" class="textlink" id="rename">Change</button>`)}
     ${setting("mail", "Email", `<p>${esc(p.email || "No email")}${backend ? "" : ` <span class="soft">(example)</span>`}</p>`)}
     ${(backend || inClaude) && window.DENDRITE.reminders ? setting("bell", "Reminder emails", `<p>At most one a day, and only when something is waiting.${inClaude ? ` <span class="soft">(only the website sends them)</span>` : ""}</p><label class="flip"><input type="checkbox" role="switch" id="mailSwitch" ${data.reminders?.on !== false ? "checked" : ""}><span>Send reminders</span></label>`) : ""}
+    ${backend?.keep || inClaude ? setting("time", "Keep me logged in", `<p>Only on this device. When it's off, you're logged out when you close Dendrite, or after an hour without activity.${inClaude ? ` <span class="soft">(only the website does this)</span>` : ""}</p>`, `<label class="flip"><input type="checkbox" role="switch" id="staySwitch" aria-label="Keep me logged in on this device" ${stay.on() ? "checked" : ""}></label>`) : ""}
     ${setting("moon", "Dark mode", "", `<label class="flip"><input type="checkbox" role="switch" id="darkSwitch" aria-label="Dark mode" ${window.dendriteTheme.dark() ? "checked" : ""}></label>`)}
     ${setting("ai", "AI", `<p>${!k && own && !window.DENDRITE?.ai?.siteUrl ? GAINS + (on ? "" : " Turn on Use AI to add a key.") : !on ? "AI is off. Lessons, flashcards, scenarios and your stats all work without it." : k ? `Your ${esc(P[k.provider].name)} key ending in ${esc(k.key.slice(-4))} is saved in this browser.${inClaude ? ` <span class="soft">(an example: this demo runs on your Claude plan)</span>` : ""}` : sample ? "AI is included on this site. You can use your own key if you prefer." : "AI isn't available on this site."}</p>
       ${own || window.DENDRITE?.ai?.siteUrl ? `<label class="flip"><input type="checkbox" role="switch" id="aiSwitch" ${on ? "checked" : ""}><span>Use AI</span></label>` : ""}
@@ -1394,6 +1409,7 @@ function settingsPage(renaming) {
   $("#logout").onclick = logOut; if ($("#deleteMe")) $("#deleteMe").onclick = deleteAccount;
   if ($("#dropKey")) $("#dropKey").onclick = () => { inClaude ? ls.set(DEMOKEY, "none") : localStorage.removeItem(AIKEY); ls.set(AIOFF, 0); chooseAI(); settingsPage(); toast("Key removed"); };
   $("#darkSwitch").onchange = e => window.dendriteTheme.set(e.target.checked);
+  if ($("#staySwitch")) $("#staySwitch").onchange = e => { stay.set(e.target.checked); ls.set(ASKED, e.target.checked ? null : stay.who()); };
   if ($("#mailSwitch")) $("#mailSwitch").onchange = e => put("reminders", { ...data.reminders, on: e.target.checked });
   if ($("#aiSwitch")) $("#aiSwitch").onchange = e => { ls.set(AIOFF, e.target.checked ? 0 : 1); chooseAI(); settingsPage(); $("#aiSwitch").focus(); };
   wireKey(t => { settingsPage(); toast(t); });

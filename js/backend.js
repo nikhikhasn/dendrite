@@ -73,8 +73,9 @@ window.DENDRITE.backend = {
   },
   /* why the last log-in ended before this page opened: "closed", "idle" or null */
   ready,
-  /* remembers the box "Keep me logged in on this device" */
+  /* "Keep me logged in on this device": asked after logging in, and a switch in Settings */
   keep(on) { write(KEEP, on ? "1" : null); },
+  kept: () => !!read(KEEP),
   idle,
   /* calls cb once nobody has touched any Dendrite tab for an hour. A playing video counts as being there. */
   onIdle(cb) {

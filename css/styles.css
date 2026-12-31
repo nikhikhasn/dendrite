@@ -215,7 +215,6 @@ mark[data-hl]{background:color-mix(in srgb,var(--stain) 42%,transparent);color:i
 #noted{font-family:var(--ui);font-size:16px}#noted details{margin-top:48px}#noted summary{cursor:pointer;font-weight:700;min-height:44px;display:list-item;align-content:center}#noted li{border-top:1px solid var(--line);padding:12px 0}#noted li p{margin:6px 0 0}#noted .link{text-align:left}
 @media(prefers-reduced-motion:reduce){.reel2,.track{transition:none}}
 
-/* the log-in lasts longer if they ask for it */
-.keep.keep{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-size:15px;font-weight:400;cursor:pointer}.keep input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--ink)}:is(.join,.timeup) .keep{justify-content:center;margin-top:8px}@media(max-width:400px){:is(.join,.timeup) .keep.keep{font-size:14px;gap:8px;margin-inline:-14px}}:is(.join,.timeup) .keep + p.small{margin-top:4px}.door #gbox{margin-bottom:8px}.timeup .shut{color:inherit}
+.timeup .shut{color:inherit}
 /* nothing of theirs shows while an hour-old log-in ends */
 .away>*{visibility:hidden}
