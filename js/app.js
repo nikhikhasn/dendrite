@@ -682,14 +682,14 @@ function cardPage() {
   const ask = n.mode === "pick"
     ? `<div class="tiles">${n.opts.map((o, k) => { const right = o === c.o[0], mine = o === n.picked; return `<button class="tile t${k} ${n.open ? right ? "right" : mine ? "miss" : "dim" : ""}" data-k="${k}" ${n.open ? "disabled" : ""}><span aria-hidden="true">${n.open && right ? "✓" : n.open && mine ? "✗" : SHAPES[k]}</span><span>${esc(o)}${n.open && right ? '<span class="sr"> (right answer)</span>' : n.open && mine ? '<span class="sr"> (your answer)</span>' : ""}</span></button>`; }).join("")}</div>`
     : n.open ? (n.text ? `<p style="margin:0"><strong>You wrote:</strong> ${esc(n.text)}</p>` : "")
-    : `<form id="typed"><label for="say">Your answer</label><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="A few words or keywords is enough"></textarea><p class="row" style="margin-top:12px"><button>Check</button></p></form>`;
+    : `<form id="typed"><label for="say">Your answer</label><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="A few words or keywords is enough"></textarea><p class="row" style="margin-top:12px"><button>Check</button><button type="button" class="quiet" id="dunno">I don't know</button></p></form>`;
   const v = n.verdict, next = !d.practice && !c.extra && !c.retry && v && !n.waiting ? ` You'll see this card again ${when(day(nextGap(c, v.r)))}.` : "";
   main.innerHTML = `<div class="narrow"><div class="row" style="margin-bottom:10px"><span>Card ${d.i + 1} of ${d.list.length}${d.practice || c.extra ? " · Extra practice" : ""}${c.retry ? " · Second try" : ""}</span></div><div class="bar"><i style="width:${100 * d.i / d.list.length}%"></i></div>
   <div class="card"><p class="from">${esc(c.l.title)}</p><p class="q">${fmt(c.q)}</p></div>
   ${ask}
   ${n.open ? `<div class="note" role="status"><h3 class="${n.waiting || v.by === "none" ? "" : "v" + v.r}">${n.waiting ? "Checking your answer…" : n.skipped ? "Now you know" : v.by === "none" ? "Here's the answer" : NAMES[v.r]}</h3><p style="margin-top:8px">${fmt(c.a)}</p>${v.note ? `<p>${esc(v.note)}</p>` : ""}<p class="small soft">${n.waiting ? "Compare it with yours while Dendrite reads what you wrote." : v.by === "words" ? "Checked by keywords, so correct it below if that's not what you meant." : v.by === "none" ? "Your wording didn't match the keywords, but that doesn't make it wrong. Compare the two and choose for yourself." : ""}${next}</p></div>
   <div class="row"><button id="nextC">Next card</button>${n.skipped ? "" : n.mode === "pick" ? (v.r === 2 ? `<button class="quiet" data-set="1">I guessed</button>` : "") : n.waiting ? "" : (v.by === "none" ? [2, 0] : [2, 1, 0].filter(x => x !== v.r)).map(x => `<button class="quiet" data-set="${x}">${v.by === "none" ? x ? "I had it right" : "I missed it" : ["Mark wrong", "Mark partly right", "Mark right"][x]}</button>`).join("")}<a href="#lesson-${esc(c.l.id)}" style="padding:10px">Reread the lesson</a></div>`
-    : `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button>${n.mode === "pick" ? "" : `<span class="small soft">Press Enter to check.</span>`}</p>`}</div>`;
+    : n.mode === "pick" ? `<p class="row" style="margin-top:14px"><button class="quiet" id="dunno">I don't know</button></p>` : ""}</div>`;
   main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => pick(+b.dataset.k));
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { n.waiting = false; settle(+b.dataset.set, "me"); });
   if ($("#dunno")) $("#dunno").onclick = () => { n.skipped = true; settle(0, "me"); };
@@ -1078,7 +1078,22 @@ function route(soft, back) {
   badge();
   if (soft !== true) scrollTo(0, back === true ? trail.at(-1).y : 0);
 }
-addEventListener("hashchange", () => { if (drawn !== here()) route(false, follow()); });
+/* on the hosted site, a tab left open through an update loads the new version the next time they change page */
+const PARTS = ["js/app.js", "js/network.js", "css/styles.css"], partsNow = cache => Promise.all(PARTS.map(async f => { const r = await fetch(f, { cache }); if (!r.ok) throw Error(r.status); return r.text(); })).then(x => x.join("\n"));
+let stale = false, looked = Date.now(); const mine = backend ? partsNow("force-cache").catch(() => null) : null;
+async function lookForUpdate() {
+  if (!backend || stale || Date.now() - looked < 6e4) return;
+  looked = Date.now();
+  try { const old = await mine, now = await partsNow("no-cache"); stale = old !== null && old !== now; } catch { /* offline: look again later */ }
+}
+const working = () => (job && !job.error && !job.done) || hunt?.busy || sc?.busy;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lookForUpdate(); });
+addEventListener("hashchange", () => {
+  if (drawn === here()) return;
+  const back = follow();
+  if (stale && !working()) { runFlush(); if (!back) tab.set(DECK, null); location.reload(); return; }
+  route(false, back); lookForUpdate();
+});
 const go = h => { if (here() === h) { follow(); route(); } else location.hash = h; };
 addEventListener("pagehide", runFlush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) runFlush(); if (!document.hidden && col) dirty.forEach(push); else if (!document.hidden && me) signedIn(me); });

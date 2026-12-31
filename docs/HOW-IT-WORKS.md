@@ -49,6 +49,10 @@ With AI, an answer is marked by meaning. Without it, `js/marking.js` looks for k
 
 If nothing matches, the site doesn't say "wrong". It shows the answer and lets the person say whether they had it. Scenarios list the key ideas and let people tick the ones they put another way.
 
+## Updates
+
+On the hosted site, a tab that was left open through an update loads the new version the next time someone changes page.
+
 ## Where progress is kept
 
 Progress is one flat list of small documents, each with a name:
