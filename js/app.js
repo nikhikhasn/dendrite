@@ -276,58 +276,89 @@ function tree(all) {
 }
 function homePage() {
   const L = learned(), nx = nextUp(), n = dueCards().length, T = tree();
-  main.innerHTML = `<section class="hero home"><div>
-    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}${INTRO.video ? `<button type="button" class="textlink" id="replay">Watch the intro</button>` : ""}</div></div>
+  main.innerHTML = `<section class="hero home">${INTRO.video ? `<button type="button" id="pull" class="${isNew() ? "new" : ""}" aria-label="Watch the intro video" title="Watch the intro"><span>Intro<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button>` : ""}<div>
+    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
     ${L.length ? `<p class="key">A branch is light once you've learned the post, and bold once you've reviewed its flashcards. </p>` : ""}</div></section>`;
-  if ($("#replay")) $("#replay").onclick = () => opening(true);
+  if ($("#pull")) hangScreen($("#pull"));
   net?.stop(); net = window.drawNetwork($("#net"), T, { onPick: showPick });
   if (L.length) $(".key").append([$("#net .none") && "Hollow dots are posts you haven't learned.", $("#net .links path") && "Point at a topic, or tap it, to see its related ones in blue."].filter(Boolean).join(" "));
   if (picked && net.has(picked)) showPick(picked); else picked = null;
-  opening();
 }
-/* ---------- the opening video ----------
-   Fills the whole screen, menu included, until it is swiped up. It comes first on every visit (a visit is one browser tab), for people
-   who aren't logged in and haven't learned anything yet. theme.js keeps the page blank until then, so nothing flashes before it.
-   The file is set in config.js. Browsers only start a video by themselves without sound, so there's a button for sound.
-   The picture is cropped to fill the screen only as long as at most a quarter of it is lost. On other shapes, such as a phone held upright with no upright video,
-   all of it shows, and the rest of the screen takes the colour of the video's edge. The page draws the subtitles itself,
-   so they're never cropped. */
+/* ---------- the intro video ----------
+   A projector screen hangs from the top of the home page, and never opens by itself. Clicking it, pulling it down or
+   scrolling up at the top of the page brings it down over everything. Scrolling on, swiping up, or the end of the video
+   rolls it up again. Once it's down, the video waits two seconds and starts by itself. The file is set in config.js.
+   The picture is cropped to fill the screen only as long as at most a quarter of it is lost. On other shapes, such as a
+   phone held upright with no upright video, all of it shows, and the rest of the screen takes the colour of the video's
+   edge. The page draws the subtitles itself, so they're never cropped. */
 const INTRO = window.DENDRITE?.intro || {}, SEEN = "dendrite-intro-seen";
 const CLIP = {
   play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>`,
   sound: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg>`, mute: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM17 9.500l5 5M22 9.500l-5 5"/></svg>`
 };
-try { localStorage.removeItem(SEEN); } catch { /* storage blocked */ } // it used to be remembered for ever
-const shutOpening = h => { const o = $("#opening"); if (o && (h !== "home" || gated || (person() && !o.again))) o.gone(); };
-function opening(again) {
-  if (!INTRO.video || $("#opening") || (!again && (tab.get(SEEN) || person() || learned().length || mustLogin()))) return;
+/* the screen bounces to be noticed only on someone's first visit, until they open it */
+const isNew = () => { if (!ls.get(SEEN)) { ls.set(SEEN, 1); tab.set(SEEN, "new"); } return tab.get(SEEN) === "new" && !learned().length; };
+const shutOpening = h => { const o = $("#opening"); if (o && (h !== "home" || gated)) o.gone(); };
+/* a scroll that began earlier, or elsewhere, doesn't count: a trackpad goes on for a while after the fingers have left it */
+function scrolls(way, far, act) {
+  const since = Date.now(); let last = 0, meant = false, moved = 0;
+  return e => {
+    const now = Date.now(); if (now - last > 200) { meant = now - since > 600 && (way > 0 || scrollY <= 0); moved = 0; } last = now;
+    if (meant && (moved += way * e.deltaY * (e.deltaMode ? 30 : 1)) > far) { meant = false; act(); }
+  };
+}
+let pullUp = null; // what scrolling up does on the home page
+addEventListener("wheel", e => { if (pullUp && here() === "home" && !gated && !e.ctrlKey && !$("#opening") && !document.querySelector("dialog[open]") && !(e.target.closest?.("#net") && learned().length)) { if (e.target.closest?.("#net") && e.deltaY < 0) e.stopPropagation(); pullUp(e); } }, { passive: true, capture: true }); // on a neuron with branches, scrolling zooms
+function hangScreen(b) {
+  pullUp = scrolls(-1, 90, () => opening().down(false));
+  let from = null, at = 0, o = null, moved = false;
+  b.onclick = () => { if (!moved) opening()?.down(true); moved = false; };
+  b.onpointerdown = e => { if (e.button) return; from = e.clientY; at = Date.now(); moved = false; b.setPointerCapture(e.pointerId); };
+  b.onpointermove = e => {
+    if (from === null) return; const y = e.clientY - from;
+    if (!o && y > 6 && !$("#opening")) { o = opening(); moved = true; }
+    o?.hold(Math.max(0, y) + b.getBoundingClientRect().bottom);
+  };
+  const end = e => {
+    if (from === null) return; const y = e.clientY - from, quick = y / Math.max(1, Date.now() - at); from = null;
+    if (o) { e.type === "pointerup" && (y > 110 || (y > 30 && quick > .4)) ? o.down(true) : o.up(); o = null; }
+  };
+  b.onpointerup = b.onpointercancel = end;
+}
+function opening() {
+  if (!INTRO.video || $("#opening")) return;
   const tall = INTRO.tall && innerHeight > innerWidth, clip = tall ? INTRO.tall : INTRO.video, poster = tall ? INTRO.tallPoster : INTRO.poster;
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.again = again; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
-  o.innerHTML = `<video src="${esc(clip)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English">` : ""}</video><p id="says"></p><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Swipe up</button><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div>`;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
+  o.innerHTML = `<video src="${esc(clip)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English">` : ""}</video><p id="says"></p><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Back</button><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div>`;
   const v = o.querySelector("video"), play = o.querySelector("#clipPlay"), sound = o.querySelector("#clipSound"); v.muted = true;
   const show = () => {
     play.innerHTML = v.paused ? CLIP.play : CLIP.pause; play.setAttribute("aria-label", v.ended ? "Play again" : v.paused ? "Play" : "Pause");
     sound.innerHTML = v.muted ? CLIP.mute : CLIP.sound; sound.setAttribute("aria-label", v.muted ? "Turn sound on" : "Turn sound off");
   };
-  const toggle = () => v.paused ? v.play().catch(show) : v.pause();
+  let wait = 0;
+  const toggle = () => { clearTimeout(wait); return v.paused ? v.play().catch(show) : v.pause(); };
   for (const e of ["play", "pause", "ended", "volumechange"]) v.addEventListener(e, show);
-  v.addEventListener("ended", () => o.classList.add("over"));
+  v.addEventListener("ended", () => setTimeout(() => { if (v.ended) o.up(); }, 3000)); // time to take in the last picture
   play.onclick = v.onclick = toggle; sound.onclick = () => { v.muted = !v.muted; if (!v.muted && v.paused) toggle(); };
   const track = v.textTracks[0], says = o.querySelector("#says");
   if (track) { track.mode = "hidden"; track.oncuechange = () => { says.textContent = [...track.activeCues || []].map(c => c.text.replace(/<[^>]*>/g, "")).join("\n"); }; }
   let shut = false;
-  o.gone = () => { v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; document.documentElement.classList.remove("still"); };
-  const up = () => { if (shut) return; shut = true; tab.set(SEEN, 1); v.pause(); o.style.transform = ""; o.classList.add("up"); setTimeout(() => { if (o.isConnected) { o.gone(); main.focus({ preventScroll: true }); } }, calm ? 0 : 480); };
-  v.addEventListener("error", () => { if (!shut) o.gone(); }); // no video, no opening
+  o.gone = () => { clearTimeout(wait); v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; document.documentElement.classList.remove("still"); };
+  const up = o.up = () => { if (shut) return; shut = true; clearTimeout(wait); v.pause(); o.style.transform = o.style.transition = ""; o.classList.remove("down"); setTimeout(() => { if (o.isConnected) { const held = o.contains(document.activeElement); o.gone(); if (held) $("#pull")?.focus({ preventScroll: true }); } }, calm ? 0 : 560); };
+  /* follows the finger or the mouse on its way down */
+  o.hold = y => { o.style.transition = "none"; o.style.transform = `translateY(calc(-100% + ${Math.min(y, innerHeight)}px))`; };
+  /* Browsers allow sound only after a click or a tap, and after a scroll it would come as a surprise */
+  o.down = loud => {
+    void o.offsetHeight; o.style.transform = o.style.transition = ""; o.classList.add("down"); tab.set(SEEN, null); $("#pull")?.classList.remove("new");
+    main.inert = $("header").inert = true; document.documentElement.classList.add("still"); o.focus({ preventScroll: true });
+    v.muted = !loud; if (loud) { v.play().catch(() => {}); v.pause(); v.load(); } // Safari allows the sound later only if it was asked for during the click
+    show(); wait = setTimeout(() => v.play().catch(() => { if (shut || v.muted) return show(); v.muted = true; v.play().catch(show); }), 2000);
+  };
+  v.addEventListener("error", () => { if (!shut) { o.gone(); toast("The intro couldn't load. Try again in a moment."); } });
   o.querySelector("#swipe").onclick = up;
-  /* a trackpad keeps scrolling for a while after the fingers have left it, so a scroll that began before the video did doesn't count */
-  const opened = Date.now(); let last = 0, meant = false, moved = 0;
-  o.addEventListener("wheel", e => {
-    e.preventDefault(); const now = Date.now(); if (now - last > 200) { meant = now - opened > 600; moved = 0; } last = now;
-    if (meant && (moved += e.deltaY * (e.deltaMode ? 30 : 1)) > 40) up();
-  }, { passive: false });
+  const on = scrolls(1, 40, up); o.addEventListener("wheel", e => { e.preventDefault(); on(e); }, { passive: false });
   o.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageDown", "End", "Escape"].includes(e.key)) { e.preventDefault(); up(); } });
   /* the panel follows the finger, and goes once it has moved far enough or fast enough */
   let from = null, at = 0;
@@ -357,8 +388,8 @@ function opening(again) {
   const frame = () => { if (!o.isConnected) return; tint(); v.requestVideoFrameCallback(frame); };
   v.requestVideoFrameCallback ? v.requestVideoFrameCallback(frame) : v.addEventListener("timeupdate", tint);
   v.addEventListener("loadedmetadata", fit); v.addEventListener("loadeddata", tint);
-  $("header").after(o); fit(); addEventListener("resize", fit); main.inert = $("header").inert = true; document.documentElement.classList.add("still"); scrollTo(0, 0); show(); o.focus({ preventScroll: true });
-  if (!calm || again) v.play().catch(show);
+  $("header").after(o); fit(); addEventListener("resize", fit); show();
+  return o;
 }
 function showPick(id) {
   picked = id; net.pick(id);
@@ -1412,7 +1443,7 @@ addEventListener("click", e => { if (trail.length) { trail.at(-1).y = scrollY; s
 $("#back").onclick = () => { clicked = 0; if (trail.length < 2) trail.unshift({ h: UP(here()), y: 0 }); location.hash = trail.at(-2).h; };
 function route(soft, back) {
   runFlush(); closeMark(); tip.hidden = true; net?.stop(); net = null;
-  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated && gated !== "login"); who(); shutOpening(h); if (gated !== "wait") document.documentElement.classList.remove("hush");
+  const h = here(); drawn = h; gated = gate(h); document.body.classList.toggle("gated", !!gated && gated !== "login"); who(); shutOpening(h);
   if (person()) localStorage.removeItem(PEEKED);
   else if (known && h.startsWith("lesson-") && lesson(h.slice(7))) ls.set(PEEKED, [...new Set([...(ls.get(PEEKED) || []), h.slice(7)])]);
   askToLogin();

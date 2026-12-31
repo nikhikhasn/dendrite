@@ -4,7 +4,7 @@
 
 Each page has an address after the `#`, such as `#learn` or `#lesson-attention`. `js/app.js` draws the page that matches, so the server only ever sends one `index.html`.
 
-- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been learned. It's light at first and gets bolder with each successful review. Blue lines to related topics show only for the topic that is pointed at or tapped. Until someone logs in or learns a post, each visit opens with a short intro video, and swiping or scrolling up shows the network. "Watch the intro" plays it again.
+- **Home**: the network. The Dendrite name at the top left opens it. Parent topics branch into lessons, and lessons into subtopics. A post appears once it has been learned. It's light at first and gets bolder with each successful review. Blue lines to related topics show only for the topic that is pointed at or tapped. A small projector screen hangs from the top. Clicking it, pulling it down or scrolling up brings the intro video down over the whole page. Scrolling down, or swiping up on a phone, rolls it up again, and so does the end of the video. The video starts by itself two seconds after the screen is down. On someone's first visit the screen bounces until they open it.
 - **Learn**: fundamentals first, then the advanced lessons, as a list or a map. Subtopics are optional and sit in a dropdown under their lesson.
 - **Dictionary**: a short summary of every post learned.
 - **Research**: saved papers by topic, with notes, and a search.
@@ -13,9 +13,9 @@ Each page has an address after the `#`, such as `#learn` or `#lesson-attention`.
 
 ## The intro video
 
-It fills the whole screen, and the menu shows only after the swipe. Up to a quarter can be cropped to fit, so keep anything important in the middle 75% of the width and between 12% and 70% of the height. Subtitles, "Swipe up" and the buttons sit below that. Subtitles come from the `captions` file (.vtt), and the page draws them. `tall` and `tallPoster` name an upright version for phones. Without one, phones show the wide video whole and fill the rest with the colour of its edge.
+It fills the whole screen. Up to a quarter can be cropped to fit, so keep anything important in the middle 75% of the width and between 12% and 70% of the height. Subtitles, "Back" and the buttons sit below that. Subtitles come from the `captions` file (.vtt), and the page draws them. `tall` and `tallPoster` name an upright version for phones. Without one, phones show the wide video whole and fill the rest with the colour of its edge.
 
-Replace `media/intro.mp4` (H.264, landscape, a few MB at most) and `media/intro.jpg` (the picture shown while it loads), keeping the names. The paths are under `intro` in `js/config.js`. It starts muted, because browsers don't let a video start with sound. If `video` is empty or can't load, Home opens on the network. The current one is a test video.
+Replace `media/intro.mp4` (H.264, landscape, under 10 MB) and `media/intro.jpg` (the picture shown while it loads), keeping the names, and `intro-tall.mp4`, `intro-tall.jpg` and `intro.vtt` in the same way. The paths are under `intro` in `js/config.js`. It starts with sound after a click or a pull, and muted after a scroll, because browsers allow sound only after a click or a tap. If `video` is empty or can't load, Home opens on the network.
 
 ## Logging in
 

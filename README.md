@@ -38,7 +38,7 @@ Run this in the project folder, then open http://localhost:8000. You can look ar
 index.html          the page itself, which loads everything else
 privacy.html        what the site saves about people, readable without logging in
 css/styles.css      the design. The colors are at the top
-media/              the intro video on the home page, and its first picture
+media/              the intro video, wide and upright, with its pictures and subtitles
 js/
   app.js            pages, review schedule, saving, log-in, stats
   network.js        the home page network and the map

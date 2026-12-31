@@ -1,5 +1,5 @@
 /* Light or dark. Follows the device until someone uses the switch in Settings, and that choice stays in this browser.
-   Loaded in the head, so the page never flashes in the other colors first, and so the home page doesn't show for a moment before the intro video. */
+   Loaded in the head, so the page never flashes in the other colors first. */
 {
 const KEY = "dendrite-theme", root = document.documentElement, device = matchMedia("(prefers-color-scheme: dark)");
 const chosen = () => { try { const t = localStorage.getItem(KEY); return t === "dark" || t === "light" ? t : null; } catch { return null; } };
@@ -11,9 +11,4 @@ window.dendriteTheme = {
 };
 apply();
 addEventListener("storage", e => { if (e.key === KEY) apply(); });
-/* only a guess at who gets the video. app.js decides, and takes the class away again */
-try {
-  const keys = Object.keys(localStorage), known = keys.some(k => /^sb-.+-auth-token$/.test(k) || k === "dendrite-demo-login");
-  if (/^(#(home)?)?$/.test(location.hash) && !known && !sessionStorage.getItem("dendrite-intro-seen") && !/"state-/.test(localStorage.getItem("dendrite") || "")) root.classList.add("hush");
-} catch { /* no storage: the page just shows */ }
 }

@@ -10,10 +10,10 @@ window.DENDRITE = {
   /* Where people can write to you, shown on the privacy page. This file is public, so use an address made for the site. */
   contact: "dendrite.learn@gmail.com",
 
-  /* The short video that opens the home page for new visitors. To use your own, replace media/intro.mp4 and the picture
-     shown while it loads, media/intro.jpg. captions can be a .vtt file with the subtitles. Leave video empty for no opening.
+  /* The short intro video behind the projector screen on the home page. To use your own, replace media/intro.mp4 and the picture
+     shown while it loads, media/intro.jpg. captions can be a .vtt file with the subtitles. Leave video empty for no screen.
      tall and tallPoster can name an upright version for phones. Without one, phones show the wide video whole. */
-  intro: { video: "media/intro.mp4", poster: "media/intro.jpg", tall: "", tallPoster: "", captions: "" },
+  intro: { video: "media/intro.mp4", poster: "media/intro.jpg", tall: "media/intro-tall.mp4", tallPoster: "media/intro-tall.jpg", captions: "media/intro.vtt" },
 
   ai: {
     /* The address of your own server function that holds an AI key for the whole site, such as "/api/ai".
