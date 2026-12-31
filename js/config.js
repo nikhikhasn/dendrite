@@ -8,7 +8,7 @@ window.DENDRITE = {
   reminders: false,
 
   /* Where people can write to you, shown on the privacy page. This file is public, so use an address made for the site. */
-  contact: "",
+  contact: "dendrite.learn@gmail.com",
 
   ai: {
     /* The address of your own server function that holds an AI key for the whole site, such as "/api/ai".
