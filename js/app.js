@@ -636,7 +636,7 @@ function drawQuiz(l, box) {
     x.querySelector(".said").innerHTML = `<p><strong class="${right ? "v2" : "v0"}">${right ? "Right." : "Not this one."}</strong> ${right && c.a ? fmt(c.a) : ""}</p><button type="button" class="on">${at + 1 < n ? "Next" : "See your result"}</button>`;
     x.querySelector(".on").onclick = () => {
       if (at + 1 < n) { show(at + 1); S[at + 1].querySelector(".opt").focus({ preventScroll: true }); reel.scrollLeft = 0; if (box.getBoundingClientRect().top < 60) box.scrollIntoView({ block: "start" }); }
-      else { endQuiz(l); finish(l); box.scrollIntoView({ block: "center" }); box.querySelector("a.btn,button")?.focus({ preventScroll: true }); }
+      else { endQuiz(l); finish(l); box.scrollIntoView({ block: "center" }); box.querySelector("a.btn,button")?.focus({ preventScroll: true }); if (quiz.done.pass) askToLogin(); }
     };
   };
   track.onclick = e => {
@@ -1096,6 +1096,7 @@ function deckDone() {
   const d = deck, left = cards().filter(ready).length, more = left && !d.practice, done = d.first.length, n = r => d.first.filter(x => x === r).length, l = d.topic && lesson(d.topic);
   const weak = [...new Set(d.list.filter((c, i) => !c.retry && d.first[i] < 2).map(c => c.l))];
   if (d.list[0]) openTopic = d.list[0].l.id;
+  if (mustLogin()) setTimeout(askToLogin, 2500); // time to see the score first
   const reread = weak.filter(x => x !== l).slice(0, 4), more1 = more ? `<button id="again">Review ${Math.min(10, left)} more</button>` : d.practice ? `<button id="again">Practise again</button>` : "";
   main.innerHTML = `<div class="narrow over"><h1>${done ? "Session done" : "Nothing due"}</h1>
     ${done ? scoreHtml(n(2), n(1), n(0)) : ""}
@@ -1245,7 +1246,7 @@ function askToLogin() {
   const open = $("dialog.join");
   if (!mustLogin() || gated === "login") { if (open) { open.onclose = null; open.close(); open.remove(); } return; }
   const d0 = deck || tab.get(DECK); // after a reload the round is still in this tab
-  if (open || (d0?.at === here() && (d0.free || d0.i >= d0.list.length))) return; // never over a result: it comes with their next step
+  if (open || (d0?.free && d0.at === here() && d0.i < d0.list.length)) return;
   const d = document.createElement("dialog"); d.className = "ask-first join"; d.setAttribute("aria-labelledby", "joinT"); d.tabIndex = -1;
   d.innerHTML = `${smallNeuron()}<h2 id="joinT">Log in to keep going</h2><p>${learned().length ? "Your neuron has started to grow. Log in to keep it and carry on." : "An account is free, and it keeps your progress."}</p>${loginHtml()}`;
   d.oncancel = e => e.preventDefault(); d.onclose = () => { d.remove(); askToLogin(); }; // Escape can't skip it
