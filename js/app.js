@@ -463,7 +463,7 @@ function dictPage() {
     /* names first: every word typed must start a word in the topic's name. Only when no name fits does it look inside the summaries. */
     const words = t => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), Q = words(find), has = t => { const W = words(t); return Q.every(q => W.some(w => w.startsWith(q))); };
     const named = L.filter(l => has([l.title, l.short, l.id, words(l.title.split(":")[0]).map(w => w[0]).join("")].join(" "))), hits = named.length ? named : L.filter(l => has(l.summary));
-    $("#terms").innerHTML = (named.length || !hits.length ? "" : `<p class="soft" style="padding:16px 0 0">No topic has that name. It's mentioned in:</p>`) + hits.map(l => `<div class="term"><div><h3>${esc(l.title)}</h3><span class="small soft">Learned ${pretty(st(l.id).on)}</span></div><div><p>${esc(l.summary)}</p><a href="#lesson-${esc(l.id)}">Read the full post</a></div><details class="more"><summary aria-label="More for ${esc(l.title)}" title="More"><span aria-hidden="true">⋯</span></summary><button type="button" data-unlearn="${esc(l.id)}">Mark as unlearned</button></details></div>`).join("") || `<p style="padding:24px 0">Nothing in your dictionary matches that search.</p>`;
+    $("#terms").innerHTML = (named.length || !hits.length ? "" : `<p class="soft" style="padding:16px 0 0">No topic has that name. It's mentioned in:</p>`) + hits.map(l => `<div class="term"><div><h3>${esc(l.title)}</h3><span class="small soft">Learned ${pretty(st(l.id).on)}</span></div><div><p>${esc(l.summary)}</p><a href="#lesson-${esc(l.id)}">Read the full post</a></div><details class="dots"><summary aria-label="More for ${esc(l.title)}" title="More"><span aria-hidden="true">⋯</span></summary><button type="button" data-unlearn="${esc(l.id)}">Mark as unlearned</button></details></div>`).join("") || `<p style="padding:24px 0">Nothing in your dictionary matches that search.</p>`;
   };
   $("#find").oninput = e => { find = e.target.value; draw(); };
   $("#terms").onclick = async e => {
@@ -475,10 +475,10 @@ function dictPage() {
   draw();
 }
 /* a "⋯" menu closes on Escape, on a click elsewhere and when another one opens */
-const shutMenus = but => document.querySelectorAll("details.more[open]").forEach(d => { if (d !== but) d.open = false; });
-addEventListener("click", e => shutMenus(e.target.closest?.("details.more")));
-addEventListener("keydown", e => { const d = e.key === "Escape" && document.querySelector("details.more[open]"); if (d) { d.open = false; d.querySelector("summary").focus(); } });
-addEventListener("focusin", e => shutMenus(e.target.closest?.("details.more")));
+const shutMenus = but => document.querySelectorAll("details.dots[open]").forEach(d => { if (d !== but) d.open = false; });
+addEventListener("click", e => shutMenus(e.target.closest?.("details.dots")));
+addEventListener("keydown", e => { const d = e.key === "Escape" && document.querySelector("details.dots[open]"); if (d) { d.open = false; d.querySelector("summary").focus(); } });
+addEventListener("focusin", e => shutMenus(e.target.closest?.("details.dots")));
 
 /* ---------- research papers ----------
    "paper-<arXiv id>" = { t, u, why, topics: [lesson id or "~Topic name"], notes, at } */
