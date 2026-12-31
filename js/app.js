@@ -1485,7 +1485,9 @@ function route(soft, back) {
   else if (h === "account") settingsPage();
   else homePage();
   badge();
-  if (soft !== true) scrollTo(0, back === true ? trail.at(-1).y : 0);
+  /* Home always opens at the top. Elsewhere a reload or Back returns to where they were reading. */
+  if ("scrollRestoration" in history) history.scrollRestoration = h === "home" ? "manual" : "auto";
+  if (soft !== true) scrollTo(0, back === true && h !== "home" ? trail.at(-1).y : 0);
 }
 /* on the hosted site, a tab left open through an update loads the new version the next time they change page */
 const PARTS = ["js/app.js", "js/network.js", "css/styles.css"], partsNow = cache => Promise.all(PARTS.map(async f => { const r = await fetch(f, { cache }); if (!r.ok) throw Error(r.status); return r.text(); })).then(x => x.join("\n"));
