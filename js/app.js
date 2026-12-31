@@ -690,7 +690,7 @@ function nextCard() {
   if (deck.now.verdict.r === 0) deck.list.push({ ...c, retry: true, was: deck.now.mode });
   deck.i++; deal(); scrollTo(0, 0);
 }
-/* a pie of the first tries: green right, red wrong, and yellow only when something was partly right */
+/* a pie of the first tries: green right, red wrong, and orange only when something was partly right */
 function scoreHtml(right, partly, wrong) {
   const all = right + partly + wrong, P = [["Right", right, "good", "✓"], ["Partly right", partly, "part", "◐"], ["Wrong", wrong, "bad", "✗"]].filter(x => x[1] || x[0] !== "Partly right");
   const pct = P.map(x => Math.round(100 * x[1] / all));
