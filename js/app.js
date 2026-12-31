@@ -315,11 +315,11 @@ function tree(all) {
 function homePage() {
   const L = learned(), nx = nextUp(), n = dueCards().length, T = tree();
   main.innerHTML = `<section class="hero home"><div>
-    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>"}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
+    <div id="intro"><h1>Train your brain, one concept at a time</h1>${L.length ? "" : "<p>Every post you learn grows a branch here. Reviewing its flashcards makes that branch bold.</p>" + (INTRO.video ? `<button type="button" class="textlink" id="watch">Watch intro</button>` : "")}<div class="row">${n ? `<a class="btn" href="#test-cards">Review flashcards</a>` : ""}${nx ? `<a class="btn ${n ? "ghost" : ""}" href="#lesson-${esc(nx.id)}">Read ${esc(nx.short || nx.title)}</a>` : ""}</div></div>
     <div id="map"><svg id="net" tabindex="0" role="img" aria-label="Your network: ${esc(L.length ? L.map(l => l.title).join(", ") : "nothing learned yet")}. All topics are also listed on the Learn page. Press plus or minus to zoom."></svg></div>
     <div id="pick" role="status" hidden></div>
     ${L.length ? `<p class="key">A branch is light once you've learned the post, and bold once you've reviewed its flashcards. </p>` : ""}</div></section>`;
-  hangScreen();
+  hangScreen(); if ($("#watch")) $("#watch").onclick = () => opening()?.down(true);
   net?.stop(); net = window.drawNetwork($("#net"), T, { onPick: showPick });
   if (L.length) $(".key").append([$("#net .none") && "Hollow dots are posts you haven't learned.", $("#net .links path") && "Point at a topic, or tap it, to see its related ones in blue."].filter(Boolean).join(" "));
   if (picked && net.has(picked)) showPick(picked); else picked = null;
