@@ -69,27 +69,45 @@ const cell = () => { let d = ""; for (let i = 0; i < 9; i++) { const t = i * .7 
 const paths = d => d.split(/(?=M)/).map(x => `<path d="${x}"/>`).join(""), CORE = '<circle class="core" cx="3" cy="-2" r="9"/>';
 const tint = n => n.seen > 0 && n.seen < 1 ? ` style="--mix:${Math.round(50 + 40 * n.seen)}%"` : "";
 
-/* one topic by itself: the cell, the branches it hangs from, and its own branch, drawn as on Home. chain: the topic last, each
-   { id, name, kind, read, seen, strength, count }. p (0 to 1) is how much of its branch has grown; whole, it gets its dot and its name.
-   from: the p and the topic as they were drawn last, to move on from */
+/* a small Home beside a quiz and on the flashcards: everything Home shows, from the same tree, with the branch of one topic (id)
+   growing. p (0 to 1) is how much of it is there: its tip moves outwards, and whole it gets its full dot and its name.
+   When the network is too big for the space, the view stays on that branch. from: { p, top } as they were drawn last. Returns the topic */
 let drawn = 0;
-window.drawBranch = (el, chain, p, from) => {
-  const flat = matchMedia("(max-width:820px)").matches, top = chain.at(-1), k = chain.length, LEN = [[130], [92, 100], [80, 78, 74]][k - 1], id = "grow" + ++drawn;
-  let at = { x: 0, y: 0 }; const X = [-62, 62], Y = [-62, 62];
-  chain.forEach((n, i) => { const t = (flat ? 0 : -Math.PI / 2) + (k === 1 ? .2 : i % 2 ? -.42 : .42); n.a = at; at = n.p = { x: at.x + Math.cos(t) * LEN[i], y: at.y + Math.sin(t) * LEN[i] }; X.push(at.x - 22, at.x + 22); Y.push(at.y - 22, at.y + 22); });
-  /* the name keeps one size, however far the drawing is scaled down */
-  const W = el.clientWidth || 240, H = parseFloat(getComputedStyle(el).getPropertyValue("--tall")) || 250, box = () => [Math.min(...X), Math.min(...Y), Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)];
-  let fs = 15, half = 0; for (let i = 0; i < 4; i++) { const b = box(); fs = 14 / Math.min(1.25, W / Math.max(b[2], half * 2), H / (b[3] + fs)); half = top.name.length * fs * .29; }
-  X.push(top.p.x - half, top.p.x + half); Y.push(top.p.y - 22 - fs * 1.2);
-  const layer = (n, cls = "") => { const x = piece(n.kind, n.a, n, n.count); return `<g class="${x.look} ${cls}"${tint(n)}><g${n === top || cls ? ` mask="url(#${id})"` : ""}>${paths(x.d)}</g><path class="dot${n === top || cls ? " tip" : ""}" d="${soma(n.p, x.dot, n.id)}"/></g>`; };
-  const was = from && from.top.seen !== top.seen ? { ...from.top, a: top.a, p: top.p } : null, line = piece(top.kind, top.a, top).mid, hidden = (k === 1 ? 34 : 7) / LEN[k - 1];
-  el.innerHTML = `<svg viewBox="${box().map(f).join(" ")}" role="img" aria-label="${esc(top.name)}: ${top.seen ? `${Math.round(top.seen * 100)}% bold` : `${Math.round(p * 100)}% grown`}">
-    <mask id="${id}" maskUnits="userSpaceOnUse" x="-900" y="-900" width="1800" height="1800"><path class="front" pathLength="1" d="M${line.map(q => `${f(q.x)} ${f(q.y)}`).join("L")}"/></mask>
-    ${chain.slice(0, -1).map(n => layer(n)).join("")}${was ? layer(was, "old") : ""}${layer(top, was ? "new" : "")}<g class="full">${paths(cell())}</g>${CORE}
-    <text x="${f(top.p.x)}" y="${f(top.p.y - 22)}" font-size="${f(fs)}" text-anchor="middle" font-weight="${Math.round(430 + 370 * top.seen)}"${top.kind === "hub" ? ' font-style="italic"' : ""}>${esc(top.name)}</text></svg>`;
-  const svg = el.firstChild, set = p => { svg.querySelector(".front").style.strokeDashoffset = p < 1 ? 1 - hidden - p * (1 - hidden) : 0; svg.classList.toggle("whole", p >= 1); };
-  if (from) { el.classList.add("still"); set(from.p); svg.classList.add("before"); svg.getBoundingClientRect(); el.classList.remove("still"); svg.classList.remove("before"); }
-  set(p);
+window.drawMini = (el, tree, id, p, from) => {
+  const W = el.clientWidth || 240, H = parseFloat(getComputedStyle(el).getPropertyValue("--tall")) || 250, O = { x: 0, y: 0 }, all = [];
+  layout(tree, W / H);
+  for (const h of tree.hubs) {
+    if (!h.bare) all.push(Object.assign(h, { kind: "hub", a: O, count: h.lessons.length }));
+    for (const l of h.lessons) { all.push(Object.assign(l, { kind: "lesson", a: h.bare ? O : h.p, on: h.bare ? null : h })); for (const u of l.kids) all.push(Object.assign(u, { kind: "kid", a: l.p, on: l })); }
+  }
+  const top = all.find(n => n.id === id), draw = n => piece(n.kind, n.a, n, n.count), len = Math.hypot(top.p.x - top.a.x, top.p.y - top.a.y);
+  const X = [-68, 68, ...all.flatMap(n => [n.p.x - 24, n.p.x + 24])], Y = [-68, 68, ...all.flatMap(n => [n.p.y - 24, n.p.y + 24])], down = top.p.y >= top.a.y ? 1 : -1;
+  const fit = () => Math.min(1.4, W / (Math.max(...X) - Math.min(...X)), H / (Math.max(...Y) - Math.min(...Y)));
+  Y.push(top.p.y + down * (26 + 17 / fit()));
+  const all1 = fit(), s = len * all1 < 75 ? 92 / len : all1, near = s > all1, fs = 14 / s, half = top.name.length * fs * .29, w = W / s, h = H / s;
+  /* the middle of the view: of everything, or of the branch without showing more empty space than needed */
+  const mid = (P, size, at) => { const pad = near ? size * .13 : 0, a = Math.min(...P) - pad, b = Math.max(...P) + pad; return b - a <= size ? (a + b) / 2 : Math.max(a + size / 2, Math.min(b - size / 2, at)); };
+  const cx = mid(X, w, (top.a.x + top.p.x) / 2), cy = mid(Y, h, (top.a.y + top.p.y) / 2 + down * 10), edge = half + (near ? w * .09 : 4 / s), tx = Math.max(cx - w / 2 + edge, Math.min(cx + w / 2 - edge, top.p.x));
+  const me = draw(top), was = from && from.top.seen !== top.seen ? draw({ ...from.top, kind: top.kind, a: top.a, p: top.p, count: top.count }) : null, key = "grow" + ++drawn;
+  const rest = look => all.filter(n => n !== top).map(n => [n, draw(n)]).filter(([, x]) => x.look === look), own = inner => `${was ? `<g class="${was.look} old"${tint(from.top)}>${inner(was)}</g>` : ""}<g class="${me.look} ${was ? "new" : ""}"${tint(top)}>${inner(me)}</g>`;
+  const looks = ["none", "half", "full"];
+  el.innerHTML = `<svg class="${near ? "near" : ""}" viewBox="${[cx - w / 2, cy - h / 2, w, h].map(f).join(" ")}" role="img" aria-label="${esc(top.name)}: ${top.seen ? `${Math.round(top.seen * 100)}% bold` : `${Math.round(p * 100)}% grown`}">
+    <mask id="${key}" maskUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000"><path class="front" d="M${me.mid.map(q => `${f(q.x)} ${f(q.y)}`).join("L")}"/></mask>
+    ${looks.map(k => rest(k).map(([n, x]) => `<g class="${k}"${tint(n)}>${paths(x.d)}</g>`).join("")).join("")}${own(x => `<g class="mine" mask="url(#${key})">${paths(x.d)}</g>`)}<g class="full">${paths(cell())}</g>${CORE}${looks.map(k => rest(k).map(([n, x]) => `<g class="${k}"${tint(n)}><path class="dot" d="${soma(n.p, x.dot, n.id)}"/></g>`).join("")).join("")}
+    ${own(x => `<path class="tip" d="${soma(top.p, x.dot, top.id)}"/>`)}
+    <text x="${f(tx)}" y="${f(top.p.y + down * (22 + me.dot * .4) + (down > 0 ? fs * .8 : 0))}" font-size="${f(fs)}" stroke-width="${f(4 / s)}" text-anchor="middle" font-weight="${Math.round(430 + 370 * top.seen)}"${top.kind === "hub" ? ' font-style="italic"' : ""}>${esc(top.name)}</text></svg>`;
+  const svg = el.firstChild, front = svg.querySelector(".front"), tips = svg.querySelectorAll(".tip"), L = front.getTotalLength();
+  /* it starts where the spikes of the cell, or the dot it hangs from, end: otherwise the first right answers would be hidden */
+  const start = Math.min(.55, ((top.on ? draw(top.on).dot : 58) + 2) / len);
+  const set = p => {
+    const t = p <= 0 ? 0 : start + p * (1 - start), q = front.getPointAtLength(L * t), k = p <= 0 ? 0 : p >= 1 ? 1 : .55 + .2 * p;
+    front.style.strokeDasharray = `${p >= 1 ? L * 2 : L * t} ${L * 9}`; tips.forEach(x => x.setAttribute("transform", `translate(${f(q.x - k * top.p.x)} ${f(q.y - k * top.p.y)}) scale(${k})`)); svg.classList.toggle("whole", p >= 1);
+  };
+  const p0 = from ? from.p : p, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (was) { svg.classList.add("before"); svg.getBoundingClientRect(); svg.classList.remove("before"); }
+  if (p0 === p || calm) set(p);
+  else { set(p0); let t0 = 0; const step = now => { if (!svg.isConnected) return; const t = Math.min(1, (now - (t0 ||= now)) / 900); set(p0 + (p - p0) * (1 - (1 - t) ** 3)); if (t < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+  return top;
 };
 
 /* a topic with everything that can grow from it, beside the list of optional lessons. What has been learned looks as it does

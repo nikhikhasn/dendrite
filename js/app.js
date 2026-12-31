@@ -307,14 +307,15 @@ let net = null, picked = null;
 /* what has been read, for the home page; everything there is, for the map on the Learn page.
    Home also needs the unread post that a read one hangs from. It is drawn as unread until it is learned itself. */
 const node = l => ({ id: l.id, name: l.short || l.title, read: !!st(l.id), strength: strength(l), seen: boldness(l), rel: l.rel || [] });
-function tree(all) {
+/* extra: a lesson to draw as if it had just been learned, for the small Home beside its quiz */
+function tree(all, extra) {
   const hubs = new Map();
-  for (const l of all ? lessons() : new Set(learned().reverse().map(l => lesson(l.under) || l))) {
+  for (const l of all ? lessons() : new Set([...learned().reverse(), ...(extra && !st(extra.id) ? [extra] : [])].map(l => lesson(l.under) || l))) {
     if (lesson(l.under)) continue; // drawn as a leaf of its lesson
     /* a lesson whose parent has no post yet grows straight from the centre */
     const h = l.hub ? l : hubFor(l.parent), key = h ? h.id : "~" + l.id;
     if (!hubs.has(key)) hubs.set(key, h ? { ...node(h), name: h.parent, lessons: [] } : { bare: true, name: key, rel: [], lessons: [] });
-    if (!l.hub) hubs.get(key).lessons.push({ ...node(l), kids: postsOf(l.id).filter(k => all || st(k.id)).map(node) });
+    if (!l.hub) hubs.get(key).lessons.push({ ...node(l), kids: postsOf(l.id).filter(k => all || st(k.id) || k === extra).map(node) });
   }
   return { hubs: [...hubs.values()] };
 }
@@ -612,7 +613,7 @@ function lessonPage(id) {
   const l = lesson(id);
   if (!l) { main.innerHTML = `<div class="narrow" data-wait><h1>Lesson not found</h1><p style="margin-top:16px"><a href="#learn">See all lessons</a></p></div>`; return; }
   const s = st(id), figAt = l.sections.findIndex(x => x.h === l.fig) + 1 || Math.ceil(l.sections.length / 2), sec = x => `<section><h2>${fmt(x.h)}</h2>${x.p.map(p => `<p>${fmt(p)}</p>`).join("")}${x.f ? `<div class="formula">${esc(x.f)}</div>` : ""}${x.c ? `<pre tabindex="0" aria-label="Code example"><code>${esc(x.c)}</code></pre>` : ""}${(x.a || []).map(p => `<p>${fmt(p)}</p>`).join("")}</section>`;
-  const hasFig = Object.hasOwn(window.FIGURES, id);
+  const hasFig = Object.hasOwn(window.FIGURES, id), A = l.links.filter(x => !isPaper(x.u)); // A: links to other pages than papers
   main.innerHTML = `<section class="hero flat"><div><h1>${esc(l.title)}</h1><p>${esc(l.summary)}</p></div></section>
   <article class="narrow" data-topic="${esc(id)}"><p class="small soft meta" style="font-family:var(--ui)">${mins(l)} minute read${s ? ` · Learned ${pretty(s.on)}` : ""}${(up => up ? ` · Part of <a href="#lesson-${esc(up.id)}">${esc(up.title)}</a>` : "")(lesson(l.under) || (!l.hub && hubFor(l.parent)))}${l.byClaude ? " · Written by Dendrite's AI, so check key facts against the links" : ""}</p>${firstHtml(l)}<p class="lead">${fmt(l.intro)}</p>
   ${l.sections.slice(0, figAt).map(sec).join("")}${hasFig ? `<figure id="fig"></figure>` : ""}${l.sections.slice(figAt).map(sec).join("")}
@@ -620,9 +621,8 @@ function lessonPage(id) {
   ${l.cases?.length ? `<h2>Who uses it, and how</h2>${l.cases.map(c => `<h3 class="who">${esc(c.h)}</h3><p>${fmt(c.p)} <a href="${esc(c.u)}">${esc(c.t)}</a></p>`).join("")}` : ""}
   ${l.bench?.rows?.length ? `<h2>Benchmarks to know</h2><p>${fmt(l.bench.p)}</p><ul class="links bench">${l.bench.rows.map(b => `<li><div>${b.u ? `<a href="${esc(b.u)}">${esc(b.n)}</a>` : `<strong>${esc(b.n)}</strong>`}</div><div>${esc(b.m)}.<br><span class="soft">${esc(b.s)}.</span></div></li>`).join("")}</ul>` : ""}
   ${l.byClaude && sample && !(l.cases && l.subs && l.research) ? `<div class="note" style="font-family:var(--ui);font-size:16px"><h3>This lesson is missing some newer parts</h3><p style="margin:8px 0 14px">Dendrite can add a company that uses it, research, benchmarks, tricky test options and its place in your network.</p><button id="enrich">Update this lesson</button><p id="enrichMsg" role="status" style="margin:10px 0 0"></p></div>` : ""}
-  ${l.links.some(x => !isPaper(x.u)) ? `<h2>Read more</h2><ul class="links">${l.links.filter(x => !isPaper(x.u)).map(x => `<li><a href="${esc(x.u)}">${esc(x.t)}</a><br>${esc(x.why)}</li>`).join("")}</ul>` : ""}
   <div id="noted"></div>
-  ${papersOf(l).length ? `<details class="papers"><summary>Explore research papers</summary><p class="soft" style="font-size:16px">Opening a paper saves it to your <a href="#research">Research</a> page, under ${esc(l.short || l.title)}.</p><ul class="links">${papersOf(l).map(x => `<li><a href="${esc(x.u)}" data-paper="${esc(l.id)}" data-why="${esc(x.why)}">${esc(x.t)}</a> <span class="mark" data-mark="${esc(paperKey(x.u))}">${data[paperKey(x.u)] ? "✓ Saved" : ""}</span><br>${esc(x.why)}</li>`).join("")}</ul></details>` : ""}
+  ${(P => P.length + A.length ? `<details class="papers"><summary>Explore ${P.length ? "research papers" : "articles"}</summary>${P.length ? `<p class="soft" style="font-size:16px">Opening a paper saves it to your <a href="#research">Research</a> page, under ${esc(l.short || l.title)}.</p><ul class="links">${papersOf(l).map(x => `<li><a href="${esc(x.u)}" data-paper="${esc(l.id)}" data-why="${esc(x.why)}">${esc(x.t)}</a> <span class="mark" data-mark="${esc(paperKey(x.u))}">${data[paperKey(x.u)] ? "✓ Saved" : ""}</span><br>${esc(x.why)}</li>`).join("")}</ul>` : ""}${A.length ? `${P.length ? "<h3>Articles</h3>" : ""}<ul class="links">${A.map(x => `<li><a href="${esc(x.u)}">${esc(x.t)}</a><br>${esc(x.why)}</li>`).join("")}</ul>` : ""}</details>` : "")(papersOf(l))}
   <h2 id="ready">Ready to test yourself?</h2><div class="note" id="finish"></div>
   ${parts(l).length ? `<h2>Go deeper, if you like</h2><p>These subtopics are optional. Each one you learn grows a branch on ${esc(l.short || l.title)} in your network.</p><div class="beside wide"><div data-parts="${esc(id)}">${partsHtml(l)}</div><div class="fan sprig" data-of="${esc(id)}"></div></div>` : ""}
   ${l.hub && inside(l).length ? `<h2>Lessons in this topic</h2><p>Each one takes a part of ${esc(l.title)} further, and grows its own branch from it in your network.</p><div class="beside wide">${insideHtml(l)}<div class="fan sprig" data-of="${esc(id)}"></div></div>` : ""}</article>`;
@@ -667,7 +667,7 @@ function choose(l, own, miss) {
   put("state-" + l.id, s);
 }
 /* the slides sit side by side, and the box moves to the one that is due */
-/* the topic's own piece of the network, beside its quiz and on its flashcards. p: how much of it has grown. Until it's
+/* their own network with the topic's branch growing on it, beside its quiz and on its flashcards. p: how much of it has grown. Until it's
    learned again, a quiz shows it in grey */
 const sprig = '<div class="sprig"></div>';
 const stem = l => { const up = lesson(l.under), hub = l.hub ? l : hubFor((up || l).parent); return [...new Set([hub, up, l])].filter(Boolean).map(x => ({ ...node(x), ...(x.hub ? { kind: "hub", name: x.parent, count: inside(x).filter(y => st(y.id) || postsOf(y.id).some(z => st(z.id))).length } : { kind: x === up || !up ? "lesson" : "kid" }) })); };
@@ -682,8 +682,9 @@ function fan() {
 let sprung = null; // what was drawn last, so that the next drawing grows on from there
 function grow(l, p, quizzing) {
   const el = $(".sprig:not(.fan)"); if (!el) return;
-  const chain = stem(l), top = chain.at(-1); if (quizzing) Object.assign(top, { read: true, seen: 0 });
-  window.drawBranch(el, chain, p, sprung?.top.id === l.id ? sprung : null); sprung = { top, p };
+  const T = tree(false, l), me = T.hubs.flatMap(h => [h, ...h.lessons, ...h.lessons.flatMap(x => x.kids)]).find(n => n.id === l.id);
+  if (quizzing) Object.assign(me, { read: true, seen: 0 });
+  sprung = { top: window.drawMini(el, T, l.id, p, sprung?.top.id === l.id ? sprung : null), p };
 }
 const quizGrown = () => Math.min(1, quiz.got.filter(k => k === 0).length / enough(quiz.order.length));
 function drawQuiz(l, box) {
