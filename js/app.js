@@ -209,7 +209,7 @@ function showPick(id) {
     ${parts(l).length ? `<h3>Subtopics</h3><div data-parts="${esc(id)}">${partsHtml(l)}</div>` : ""}
     ${l.hub ? `<h3>Lessons</h3>${insideHtml(l)}` : ""}
     ${rel.length ? `<p>Related: ${rel.map(x => !net.has(x.id) ? `<a href="#lesson-${esc(x.id)}">${esc(x.hub ? x.title : x.short || x.title)}</a>` : go(x)).join(", ")}</p>` : ""}
-    <div class="row"><a class="btn" href="#lesson-${esc(id)}">${s ? "Reread" : "Read"} the post</a>${s ? `<a class="btn ghost" href="#test-cards-${esc(id)}">Flashcards</a>` : ""}<button class="ghost" id="unpick">Close</button></div>`;
+    <div class="row"><a class="btn" href="#lesson-${esc(id)}">${s ? "Reread" : "Read"} the post</a>${s ? `<a class="textlink" href="#test-cards-${esc(id)}">Flashcards</a>` : ""}</div><button type="button" id="unpick" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
   box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => net.has(b.dataset.go) ? showPick(b.dataset.go) : location.hash = "lesson-" + b.dataset.go);
   $("#unpick").onclick = () => showPick(null);
 }
