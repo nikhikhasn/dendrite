@@ -5,7 +5,7 @@ window.DENDRITE = {
   backend: null,
 
   /* Set to true once reminder emails are set up. It shows their switch in Settings. See docs/REMINDERS.md. */
-  reminders: false,
+  reminders: true,
 
   /* Where people can write to you, shown on the privacy page. This file is public, so use an address made for the site. */
   contact: "dendrite.learn@gmail.com",
