@@ -288,8 +288,11 @@ function homePage() {
   opening();
 }
 /* ---------- the opening video ----------
-   Covers the home page until it is swiped up, for people who haven't seen it and haven't learned anything yet.
-   The file is set in config.js. Browsers only start a video by themselves without sound, so there's a button for sound. */
+   Fills the whole screen, menu included, until it is swiped up, for people who haven't seen it and haven't learned anything yet.
+   The file is set in config.js. Browsers only start a video by themselves without sound, so there's a button for sound.
+   The picture is cropped to fill the screen only as long as at most a quarter of it is lost. On other shapes, such as a phone held upright with no upright video,
+   all of it shows, and the rest of the screen takes the colour of the video's edge. The page draws the subtitles itself,
+   so they're never cropped. */
 const INTRO = window.DENDRITE?.intro || {}, SEEN = "dendrite-intro-seen";
 const CLIP = {
   play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>`,
@@ -298,8 +301,9 @@ const CLIP = {
 const shutOpening = h => { if (h !== "home" || gated) $("#opening")?.gone(); };
 function opening(again) {
   if (!INTRO.video || $("#opening") || (!again && (ls.get(SEEN) || learned().length))) return;
+  const tall = INTRO.tall && innerHeight > innerWidth, clip = tall ? INTRO.tall : INTRO.video, poster = tall ? INTRO.tallPoster : INTRO.poster;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, o = document.createElement("section"); o.id = "opening"; o.setAttribute("aria-label", "Intro video"); o.tabIndex = -1;
-  o.innerHTML = `<div class="reel"><video src="${esc(INTRO.video)}" ${INTRO.poster ? `poster="${esc(INTRO.poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English" default>` : ""}</video><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div></div><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Swipe up</button>`;
+  o.innerHTML = `<video src="${esc(clip)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline preload="auto">${INTRO.captions ? `<track kind="captions" src="${esc(INTRO.captions)}" srclang="en" label="English">` : ""}</video><p id="says"></p><button type="button" id="swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Swipe up</button><div class="clip"><button type="button" id="clipPlay"></button><button type="button" id="clipSound"></button></div>`;
   const v = o.querySelector("video"), play = o.querySelector("#clipPlay"), sound = o.querySelector("#clipSound"); v.muted = true;
   const show = () => {
     play.innerHTML = v.paused ? CLIP.play : CLIP.pause; play.setAttribute("aria-label", v.ended ? "Play again" : v.paused ? "Play" : "Pause");
@@ -309,8 +313,10 @@ function opening(again) {
   for (const e of ["play", "pause", "ended", "volumechange"]) v.addEventListener(e, show);
   v.addEventListener("ended", () => o.classList.add("over"));
   play.onclick = v.onclick = toggle; sound.onclick = () => { v.muted = !v.muted; if (!v.muted && v.paused) toggle(); };
+  const track = v.textTracks[0], says = o.querySelector("#says");
+  if (track) { track.mode = "hidden"; track.oncuechange = () => { says.textContent = [...track.activeCues || []].map(c => c.text.replace(/<[^>]*>/g, "")).join("\n"); }; }
   let shut = false;
-  o.gone = () => { v.pause(); v.removeAttribute("src"); o.remove(); main.inert = false; document.documentElement.classList.remove("still"); };
+  o.gone = () => { v.pause(); v.removeAttribute("src"); o.remove(); main.inert = $("header").inert = false; document.documentElement.classList.remove("still"); };
   const up = () => { if (shut) return; shut = true; ls.set(SEEN, 1); v.pause(); o.style.transform = ""; o.classList.add("up"); setTimeout(() => { if (o.isConnected) { o.gone(); main.focus({ preventScroll: true }); } }, calm ? 0 : 480); };
   v.addEventListener("error", () => { if (!shut) o.gone(); }); // no video, no opening
   o.querySelector("#swipe").onclick = up;
@@ -322,8 +328,29 @@ function opening(again) {
   o.addEventListener("touchmove", e => { if (from === null) return; e.preventDefault(); o.style.transform = `translateY(${Math.min(0, e.touches[0].clientY - from)}px)`; }, { passive: false });
   const end = e => { if (from === null) return; const gone = from - (e.changedTouches[0]?.clientY ?? from), quick = gone / Math.max(1, Date.now() - at); from = null; o.style.transition = ""; gone > 110 || (gone > 30 && quick > .4) ? up() : o.style.transform = ""; };
   o.addEventListener("touchend", end); o.addEventListener("touchcancel", end);
-  const fit = () => o.isConnected ? o.style.setProperty("--bar", $("header").offsetHeight + "px") : removeEventListener("resize", fit);
-  $("header").after(o); fit(); addEventListener("resize", fit); main.inert = true; document.documentElement.classList.add("still"); scrollTo(0, 0); show(); o.focus({ preventScroll: true });
+  const small = document.createElement("canvas"), W = small.width = 32, H = small.height = 18, pen = small.getContext("2d", { willReadFrequently: true });
+  let wide = false;
+  const fit = () => {
+    if (!o.isConnected) return removeEventListener("resize", fit);
+    const own = (v.videoWidth || 16) / (v.videoHeight || 9), box = o.clientWidth / o.clientHeight; wide = box > own;
+    o.classList.toggle("fill", (wide ? own / box : box / own) >= .74); tint();
+  };
+  /* the colour of the video's edges fills what it leaves free, and the buttons turn dark or light to stay readable */
+  const tint = () => {
+    if (v.readyState < 2) return;
+    try {
+      pen.drawImage(v, 0, 0, W, H); const px = pen.getImageData(0, 0, W, H).data;
+      const mid = (x, y, w, h) => { const t = [[], [], []]; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) for (let c = 0; c < 3; c++) t[c].push(px[(j * W + i) * 4 + c]); return t.map(n => n.sort((a, b) => a - b)[n.length >> 1]); };
+      const [a, b] = wide ? [mid(0, 0, 1, H), mid(W - 1, 0, 1, H)] : [mid(0, 0, W, 1), mid(0, H - 1, W, 1)], css = c => `rgb(${c})`, dark = c => c[0] * .3 + c[1] * .59 + c[2] * .11 < 115;
+      o.style.background = `linear-gradient(${wide ? "90deg" : "180deg"}, ${css(a)} 50%, ${css(b)} 50%)`;
+      const bare = !o.classList.contains("fill");
+      for (const e of o.querySelectorAll("#swipe,#says")) e.classList.toggle("lit", dark(bare && !wide ? b : mid(8, H - 5, 16, 5))); o.querySelector(".clip").classList.toggle("lit", dark(bare ? b : mid(W - 5, H - 3, 5, 3)));
+    } catch { /* a video from another site can't be read, so the plain background stays */ }
+  };
+  const frame = () => { if (!o.isConnected) return; tint(); v.requestVideoFrameCallback(frame); };
+  v.requestVideoFrameCallback ? v.requestVideoFrameCallback(frame) : v.addEventListener("timeupdate", tint);
+  v.addEventListener("loadedmetadata", fit); v.addEventListener("loadeddata", tint);
+  $("header").after(o); fit(); addEventListener("resize", fit); main.inert = $("header").inert = true; document.documentElement.classList.add("still"); scrollTo(0, 0); show(); o.focus({ preventScroll: true });
   if (!calm || again) v.play().catch(show);
 }
 function showPick(id) {

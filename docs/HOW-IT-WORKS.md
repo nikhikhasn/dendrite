@@ -13,7 +13,9 @@ Each page has an address after the `#`, such as `#learn` or `#lesson-attention`.
 
 ## The intro video
 
-Replace `media/intro.mp4` (H.264, landscape, a few MB at most) and `media/intro.jpg` (the picture shown while it loads), keeping the names. The paths are under `intro` in `js/config.js`, where you can also add a captions file (.vtt). It starts muted, because browsers don't let a video start with sound. If `video` is empty or can't load, Home opens on the network. The current one is a test video.
+It fills the whole screen, and the menu shows only after the swipe. Up to a quarter can be cropped to fit, so keep anything important in the middle 75% of the width and between 12% and 70% of the height. Subtitles, "Swipe up" and the buttons sit below that. Subtitles come from the `captions` file (.vtt), and the page draws them. `tall` and `tallPoster` name an upright version for phones. Without one, phones show the wide video whole and fill the rest with the colour of its edge.
+
+Replace `media/intro.mp4` (H.264, landscape, a few MB at most) and `media/intro.jpg` (the picture shown while it loads), keeping the names. The paths are under `intro` in `js/config.js`. It starts muted, because browsers don't let a video start with sound. If `video` is empty or can't load, Home opens on the network. The current one is a test video.
 
 ## Logging in
 
