@@ -1335,8 +1335,7 @@ function timeSheet(S) {
   const row = (name, s, parts) => `<li><span>${name}</span><strong>${t(s)}</strong><span class="soft">${parts}</span></li>`;
   d.className = "ask-first sheet"; d.setAttribute("aria-labelledby", "timeT");
   d.innerHTML = `<button type="button" class="quiet shut" aria-label="Close">×</button><h2 id="timeT">${span(S.time)} spent here</h2><ul tabindex="0" aria-label="Time by topic">${S.topics.map(([l, b]) => row(`<a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a>`, b.all,
-    [["Reading", b.r], ["Flashcards", b.c], ["Scenarios", b.x], ["Not split", b.all - b.r - b.c - b.x]].filter(x => x[1] > 0).map(([n, s]) => `<span class="nowrap">${n} ${t(s)}</span>`).join(" · "))).join("")}${other > 0 ? row("Other pages", other, "Home, Learn, Dictionary, Research and the rest") : ""}</ul>
-    ${S.topics.some(([, b]) => b.all > b.r + b.c + b.x) ? `<p class="small">Earlier time wasn't recorded as reading or flashcards, so it can't be split.</p>` : ""}`;
+    [["Reading", b.r], ["Flashcards", b.c], ["Scenarios", b.x], ["Earlier", b.all - b.r - b.c - b.x]].filter(x => x[1] > 0).map(([n, s]) => `<span class="nowrap">${n} ${t(s)}</span>`).join(" · "))).join("")}${other > 0 ? row("Other pages", other, "Home, Learn, Dictionary, Research and the rest") : ""}</ul>`;
   const shut = () => d.close(); d.querySelector(".shut").onclick = shut; d.onclick = e => { if (e.target === d || e.target.closest("a")) shut(); };
   addEventListener("hashchange", shut, { once: true }); d.onclose = () => { removeEventListener("hashchange", shut); d.remove(); };
   document.body.append(d); d.showModal();
@@ -1348,8 +1347,8 @@ function statsPage() {
   accountFrame("stats", `<ul class="figs">${fig("time", S.time ? `<button type="button" id="timeBtn" aria-haspopup="dialog" aria-label="${span(S.time)}, see it by topic">${span(S.time)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>` : span(0), S.week < S.time ? `spent here, ${span(S.week)} in the last 7 days` : "spent here")}${fig("right", S.n ? S.pct + "%" : "–", S.n ? `right, over ${plural(S.n, "answer")}` : "no answers yet")}${fig("book", n, n === 1 ? "post learned" : "posts learned")}</ul>
     <div class="twin"><section><h2>Are you improving?</h2>${P.length > 1 ? `<p id="readout" class="soft">${esc(say(last))}</p>${lineChart(P)}` : `<p class="soft">Each point is ${SET} flashcard answers. ${S.more} more and you can compare two.</p>`}</section>
     <section><h2>Where your time goes</h2>${S.top.length ? `<ol class="bars">${S.top.map(([l, s]) => `<li><a href="#lesson-${esc(l.id)}">${esc(l.short || l.title)}</a><span class="soft">${span(s)}</span><i style="width:${Math.max(2, 100 * s / max).toFixed(1)}%"></i></li>`).join("")}</ol>` : `<p class="soft">Your top topics show here once you've read or practised for a minute.</p>`}</section></div>
-    ${Q.length ? `<section class="again"><h2>Quizzes</h2>
-      <ul class="scroller" tabindex="0" aria-label="Quizzes">${Q.map(({ l, best, n }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${best}%${best < PASS ? ", not passed yet" : ""}${n > 1 ? ` · best of ${n}` : ""}</span></a></li>`).join("")}</ul></section>` : ""}
+    ${Q.length ? `<section class="again"><h2>In-post quizzes</h2>
+      <ul class="scroller" tabindex="0" aria-label="In-post quizzes">${Q.map(({ l, best, n }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${best}%${best < PASS ? ", not passed yet" : ""}${n > 1 ? ` · best of ${n}` : ""}</span></a></li>`).join("")}</ul></section>` : ""}
     ${S.weak.length ? `<section class="again"><h2>Worth another look</h2><p class="soft">Posts where fewer than 70% of your flashcard answers were right, lowest first.</p>
       <ul class="scroller" tabindex="0" aria-label="Worth another look">${S.weak.map(({ l, n, ok }) => `<li><a href="#lesson-${esc(l.id)}"><span>${esc(l.short || l.title)}</span><span class="small">${ok} of ${n} right</span></a></li>`).join("")}</ul></section>` : ""}`);
   if ($("#timeBtn")) $("#timeBtn").onclick = () => timeSheet(S);
