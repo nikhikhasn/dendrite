@@ -58,7 +58,7 @@ Learning a post makes its flashcards due the next day. After that, each card mov
 - **Partly right**: the same gap again.
 - **Wrong**: back to one day.
 
-The gaps are `GAPS` in `js/app.js`. Extra practice never changes a review date.
+The gaps are `GAPS` in `js/app.js`. "Try again" does a whole deck over with the same questions. It never changes a review date and never makes a branch lighter, but a card they get right there counts for its boldness. The score of each whole round, right at the first try, is kept in `hist-<lesson>` as `rounds`.
 
 ## Marking
 
