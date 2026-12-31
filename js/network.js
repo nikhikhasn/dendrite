@@ -73,14 +73,14 @@ window.drawNetwork = (svg, tree, { onPick, open }) => {
     for (let i = 0; i < 9; i++) { const t = i * .7 + .2, d = 50 + (i * 37 % 17); solid += limb({ x: Math.cos(t) * 20, y: Math.sin(t) * 20 }, { x: Math.cos(t) * d, y: Math.sin(t) * d }, 9, 1, "stub" + i).d; }
     for (const h of tree.hubs) {
       if (!h.bare) {
-        const n = h.lessons.length, g = h.strength, on = h.seen, b = limb(O, h.p, on ? 10 + Math.min(6, n) + g * 14 : 4.5, on ? 5 + g * 5 : 2, h.name, .1);
+        const n = h.lessons.length, g = h.strength, on = h.seen, b = limb(O, h.p, on ? 10 + Math.min(6, n) + g * 14 : 3, on ? 5 + g * 5 : 1.8, h.name, .1);
         add(h, b.d + (on ? shoots(b.mid, h.name, 1 + n, 24) : "")); dot(h, on ? 10 + Math.min(4, n) + g * 6 : h.read && open ? 11 : 7.5);
       }
       for (const l of h.lessons) {
-        const on = l.seen, e = limb(h.bare ? O : h.p, l.p, on ? 7 + l.strength * 14 : 3.2, on ? 3.2 + l.strength * 7 : 1.5, l.id);
+        const on = l.seen, e = limb(h.bare ? O : h.p, l.p, on ? 7 + l.strength * 14 : 2.5, on ? 3.2 + l.strength * 7 : 1.5, l.id);
         add(l, e.d + (on ? shoots(e.mid, l.id, 1 + Math.round(l.strength * 3), 20) : "")); dot(l, on ? 10 + l.strength * 11 : open && l.read ? 10 : 6);
         for (const u of l.kids) {
-          const t = limb(l.p, u.p, u.seen ? 5.5 + u.strength * 11 : 2.4, u.seen ? 2.2 + u.strength * 4 : 1.1, u.id, .16);
+          const t = limb(l.p, u.p, u.seen ? 5.5 + u.strength * 11 : 2, u.seen ? 2.2 + u.strength * 4 : 1.1, u.id, .16);
           add(u, t.d + (u.seen ? shoots(t.mid, u.id, 1 + Math.round(u.strength * 2), 13) : "")); dot(u, u.seen ? 6.5 + u.strength * 6 : open && u.read ? 7.5 : 4.5);
         }
       }
